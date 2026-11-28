@@ -8,62 +8,63 @@ web
 
 ## Users
 
-- **Primary user:** The VPS owner (solo operator) managing 3–4 personal VPS servers, checking the dashboard from desktop and mobile browsers.
-- **Unauthenticated visitors (secondary / incidental):** Anyone who lands on `vps.ydiws.xyz` without logging in sees a masked, read-only overview (IP addresses redacted, administrative mutations locked) rather than full management controls.
+- **Primary user:** The VPS owner (solo operator) managing 4 personal VPS servers, checking the dashboard from desktop and mobile browsers.
+- **Unauthenticated visitors (incidental):** The console runs in `private` mode, so anyone who lands on `vps.ydiws.xyz` without logging in sees only a login gate. A `masked` mode (IP addresses redacted, read-only overview) still exists as an owner-selectable setting.
 
 ## Product Purpose
 
-Provide a single, customizable personal monitoring console for 3–4 VPS instances that stays completely isolated from the monitored servers themselves. Success means the owner can open `vps.ydiws.xyz` at any time and immediately complete four core jobs:
+Provide a single, customizable personal monitoring console for a handful of VPS instances that stays completely isolated from the monitored servers themselves. Success means the owner can open `vps.ydiws.xyz` at any time and immediately complete four core jobs:
 
 1. Scan online status, CPU/memory/disk health, real-time Rx/Tx throughput, and remaining monthly traffic quota across all servers.
-2. Diagnose multi-ISP network latency spikes and external site availability (including the owner's existing services such as `sub.ydiws.xyz`).
+2. Diagnose multi-ISP (电信 / 联通 / 移动) network latency across seven China regions plus external site availability (including the owner's existing services such as `sub.ydiws.xyz`).
 3. Inspect Docker container health and per-container CPU/memory usage on each host.
-4. Track VPS renewal expiry countdowns, provider specs, and normalized monthly/annual holding costs.
+4. Track VPS renewal expiry countdowns, provider specs, direct renewal links, and normalized monthly/annual holding costs.
 
 ## Positioning
 
-Unlike self-hosted monitoring stacks (which go down when the host VPS fails) or heavy multi-tenant SaaS monitoring tools, PulseVPS runs its entire web frontend, API, D1 storage, and independent external edge prober on the owner's own Cloudflare Free account, paired with a single-binary pure-Go push agent (`CGO_ENABLED=0`) on each VPS—giving full architectural isolation, zero extra hosting cost, and full code-level customization.
+Unlike monitoring stacks that live on one of the monitored hosts (and go dark with it) or heavy multi-tenant SaaS tools, PulseVPS runs as one statically compiled Go binary (embedded React frontend, SQLite in WAL mode, WebSocket push, alert engine, server-side HTTP prober) on a dedicated small VPS that monitors nothing but the fleet, paired with a single-binary pure-Go push agent (`CGO_ENABLED=0`) on each host. That gives architectural isolation, no per-request quotas, and full code-level customization.
 
 ## Operating Context
 
-- **Hosting & isolation:** Deployed to Cloudflare (`Workers + D1 + Static Assets`) on custom domain `vps.ydiws.xyz` under the owner's Cloudflare Free account, coexisting strictly alongside an existing Worker (`sub-worker` on `sub.ydiws.xyz`).
-- **Two runtime modes:** Ships with a built-in **Demo mode** (4 simulated VPS nodes ticking every 3 seconds) for local preview and UX iteration, plus a **Live mode** backed by D1 and real Go agents.
-- **Agent lifecycle:** Each VPS runs a lightweight compiled Go binary (`pulse-vps-agent`, Linux `amd64`/`arm64`) installed via `/install.sh` with a per-node bearer token (stored SHA-256 hashed in D1), pushing metrics, Docker stats via `/var/run/docker.sock`, and TCPing/HTTP probe results on an interval.
-- **Admin access:** Owner authenticates via admin password (`ADMIN_PASSWORD`) + HMAC-SHA256 token (`JWT_SECRET`) to add/edit/delete nodes, rotate tokens, manage probe targets, and edit site settings.
+- **Hosting & isolation:** The control plane runs on a dedicated 1 vCPU / 1 GB Debian VPS behind Caddy (automatic HTTPS) on custom domain `vps.ydiws.xyz` (Cloudflare DNS, DNS-only / grey cloud). The same host also runs unrelated services of the owner's; PulseVPS must never touch their ports, Caddy sites, or DNS records.
+- **Runtime:** Live data only. Agents push every 2 seconds, the server fans out over WebSocket, the frontend falls back to HTTP polling when the socket drops. There is no demo mode.
+- **Agent lifecycle:** Each VPS runs `pulse-vps-agent` (Linux `amd64`/`arm64`) installed via `/install.sh` with a per-node bearer token (stored SHA-256 hashed in SQLite), pushing host metrics, Docker stats via `/var/run/docker.sock`, and TCPing/HTTP probe results (23 lines: seven China regions × three carriers plus two overseas anycast baselines) on an interval.
+- **Admin access:** One owner password, stored as a PBKDF2-SHA256 salted hash in SQLite and changeable from the Settings page; changing it rotates the session signing secret and invalidates older logins. Admin actions: add/edit/delete nodes, rotate tokens, manage probe targets, edit site settings and alert channels.
 
 ## Capabilities and Constraints
 
 ### Confirmed Capabilities
-- **Host telemetry:** Real-time CPU, load average, memory/swap, disk, uptime, Rx/Tx bandwidth speed, and historical metric retention (`1h` / `6h` / `24h` / `7d`) with 1-minute throttled D1 writes.
-- **Monthly traffic quota accounting:** Reboot-safe cycle byte tracking per node with configurable monthly GB limit and reset day.
+- **Host telemetry:** Real-time CPU, load average, memory/swap, disk, uptime, Rx/Tx bandwidth speed, TCP connections and process count, with 1-minute history retained 30 days (`1h` / `6h` / `24h` / `7d` / `30d` views).
+- **Monthly traffic quota accounting:** Reboot-safe cycle byte tracking per node on the primary public interface, configurable monthly GB limit, reset day 1–31, 1000/1024 base, Rx/Tx/max accounting mode, and one-click calibration against the provider's panel.
 - **Docker container monitoring:** Per-node container inventory, status, CPU percentage, and memory usage/limit.
-- **Dual-perspective probing:** VPS-side TCPing/HTTP latency probes reported by Go agents, plus Cloudflare Cron (`*/2 * * * *`) external HTTP availability probes.
-- **Asset & billing ledger:** Provider, region, specs, price, currency conversion (`CNY` / `USD` / `EUR`), billing cycle normalization, auto-renew status, notes, and expiry countdown.
+- **Dual-perspective probing:** VPS-side TCPing/HTTP latency and loss across three carriers and seven regions reported by agents (with per-minute carrier averages kept in history), plus server-side external HTTP availability probes every 2 minutes.
+- **Alerts:** Telegram, Feishu, or generic webhook push for host offline/recovery, traffic threshold, manual-renewal expiry, and external site failure, evaluated every 30 seconds with state de-duplication.
+- **Asset & billing ledger:** Provider, region, specs, price, currency conversion (`CNY` / `USD` / `EUR`), billing cycle normalization, auto-renew status, direct renewal/console link, notes, and expiry countdown.
 
 ### Hard Constraints
-- **Cloudflare Free tier ceiling:** Must stay comfortably inside Cloudflare Workers Free plan quotas (100k requests/day, D1 100k writes/day, Cron triggers) and **never interfere with or modify the existing `sub-worker` (`sub.ydiws.xyz`)**.
-- **Deployment gate:** Remote Cloudflare deployment and remote DNS/Worker mutations happen only upon explicit owner approval.
+- **Tiny host budget:** The control plane shares a 1 vCPU / 1 GB machine (systemd `MemoryMax=192M`). Server RSS stays in the tens of megabytes; no background job may grow unbounded.
+- **Coexistence:** Never modify the other services, Caddy sites, ports, or DNS records that share the control-plane host or the owner's Cloudflare zone.
+- **Deployment gate:** Production rollouts (binary swap and service restart) happen only with the owner's go-ahead; the previous binary is kept for rollback.
 
 ### Open / Undecided Product Facts
 - **Final brand name:** Currently using `PulseVPS`; not locked if the owner later decides to rename it.
-- **Alert notifications:** Outage, quota-threshold, and expiry push alerts (e.g., Telegram / Webhook) are not yet built and remain undecided.
+- **Latency-based alerting:** Alerts cover availability, traffic, and expiry; alerting on three-carrier latency or loss thresholds is not built and remains undecided.
 - **Remote control actions:** Whether to keep the console strictly read-only or add remote container/host actions later is undecided.
 
 ## Brand Commitments
 
 - **Working name & domain:** `PulseVPS` (`vps.ydiws.xyz`), Chinese primary UI copy (`zh-CN`).
-- **Owner-pinned interface constraints (binding):** Light-mode Apple Liquid Glass visual direction (no dark mode as the default/primary look; no high-frequency vertical-stripe backgrounds that clash optically behind glass panels).
+- **Owner-pinned interface constraints (binding):** Light-mode Apple Liquid Glass visual direction (no dark mode); left-sidebar admin-console layout; host detail and settings as full pages, not drawers; no 1px borders or divider lines, depth comes from tonal layering only; one soft diffused multi-hue gradient background with no visible color boundaries and no user-facing theme picker; no high-frequency stripe backgrounds behind glass panels.
 
 ## Evidence on Hand
 
-- **Working full-stack implementation:** Frontend (`src/`), Cloudflare Worker API & Cron prober (`worker/`), D1 schema (`migrations/0001_init.sql`), pure-Go agent (`agent/`), and build/deploy scripts (`scripts/build-agent.sh`, `scripts/deploy-cf.sh`).
-- **Verified local end-to-end data:** Built-in 4-node Demo dataset (`src/lib/demo-data.ts`) and local live-agent reporting verified against `wrangler dev` + local D1 (`http://127.0.0.1:8787/`).
-- **Verified Cloudflare account capacity (read-only audit):** `ydiws.xyz` active on Workers Free plan; `sub-worker` uses ~650 req/day and 0 D1 databases; `vps.ydiws.xyz` is currently unassigned.
-- **Absences (do not fabricate):** No real production VPS telemetry, customer testimonials, SLA guarantees, or live remote Cloudflare deployment yet.
+- **Working full-stack implementation in production:** Frontend (`src/`), shared API types (`shared/types.ts`), Go control plane (`server/`), pure-Go agent (`agent/`), and build/deploy scripts (`scripts/build-server.sh`, `scripts/build-agent.sh`, `scripts/deploy-server.sh`), live at `vps.ydiws.xyz` with four real hosts reporting.
+- **Verified live data:** Four hosts (DMIT Los Angeles, 白猫云 Hong Kong CN2, AaITR Verizon residential, 六六云 US-West GIA) online with 23/23 probe lines reporting.
+- **Absences (do not fabricate):** No customer testimonials, SLA guarantees, or multi-user support.
 
 ## Product Principles
 
-1. **Isolation first:** The monitoring plane lives on Cloudflare, independent of every monitored VPS, so a host outage is immediately visible rather than silencing the monitor.
-2. **At-a-glance clarity over dashboard bloat:** Designed for 3–4 personal nodes—surface live status, speed, quota, containers, latency, and expiry cleanly without enterprise-monitoring noise.
-3. **Zero-cost, low-footprint operation:** Keep Worker requests, D1 write frequency, and Go agent CPU/RAM overhead minimal to stay effortlessly within Cloudflare Free limits and tiny VPS specs.
-4. **Safe defaults with instant owner control:** Mask sensitive host details for unauthenticated visits while giving the authenticated owner full node, probe, and asset management in one place.
+1. **Isolation first:** The monitoring plane lives on its own host, independent of every monitored VPS, so a host outage is immediately visible rather than silencing the monitor.
+2. **At-a-glance clarity over dashboard bloat:** Designed for a handful of personal nodes—surface live status, speed, quota, containers, latency, and expiry cleanly without enterprise-monitoring noise.
+3. **Light footprint:** Keep server memory, SQLite write volume, and Go agent CPU/RAM overhead minimal so the stack stays comfortable on 1 GB hosts.
+4. **Safe defaults with instant owner control:** Private by default; the authenticated owner gets full node, probe, alert, and asset management in one place.

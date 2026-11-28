@@ -632,7 +632,7 @@ export function ProbeModal({
           <label className="block">
             <span className="text-[#4c515c]">类型</span>
             <select value={type} onChange={(e) => setType(e.target.value as ProbeType)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
-              <option value="http_edge">Cloudflare 边缘 HTTP 拨测</option>
+              <option value="http_edge">主控端 HTTP 拨测</option>
               <option value="tcp_node">VPS 节点 TCPing (host:port)</option>
               <option value="http_node">VPS 节点 HTTP 测速</option>
             </select>

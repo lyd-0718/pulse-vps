@@ -1,31 +1,8 @@
 import { useEffect, useState } from "react";
 import { Bell, Eye, EyeOff, KeyRound, Lock, Send } from "lucide-react";
 import type { AlertChannel, AlertConfig, CurrencyCode, PublicAccessMode, SettingsDto } from "../../shared/types";
-import type { ShaderPreset } from "./AmbientShader";
 import { InkSwitch } from "./ui-moments/InkSwitch";
 import { LeafSegmentedControl } from "./ui-moments/LeafSegmentedControl";
-import { PlanPicker } from "./ui-moments/PlanPicker";
-
-const SHADER_OPTIONS: ReadonlyArray<{ id: ShaderPreset; label: string; desc: string; swatch: string }> = [
-  {
-    id: "silk-mesh",
-    label: "Silk Mesh",
-    desc: "晨光弥散 · 晴空蓝紫蜜桃",
-    swatch: "radial-gradient(circle at 22% 25%, #d2e4fd, transparent 62%), radial-gradient(circle at 80% 78%, #fde2dc, transparent 64%), linear-gradient(135deg, #e6ddfd, #d5f2ef)",
-  },
-  {
-    id: "soft-dunes",
-    label: "Soft Dunes",
-    desc: "暖阳弥散 · 香槟樱花象牙",
-    swatch: "radial-gradient(circle at 24% 28%, #fce6d2, transparent 62%), radial-gradient(circle at 78% 72%, #e4e3f8, transparent 64%), linear-gradient(135deg, #fbdfe5, #f9eedd)",
-  },
-  {
-    id: "lagoon-mist",
-    label: "Lagoon Mist",
-    desc: "海雾弥散 · 青釉冰湖薄荷",
-    swatch: "radial-gradient(circle at 22% 28%, #d0f0ee, transparent 62%), radial-gradient(circle at 78% 76%, #e3e4fb, transparent 64%), linear-gradient(135deg, #d4e8fd, #dcf4ea)",
-  },
-];
 
 const DEFAULT_ALERTS: AlertConfig = {
   enabled: false,
@@ -42,10 +19,8 @@ const DEFAULT_ALERTS: AlertConfig = {
 interface SettingsPageProps {
   settings: SettingsDto;
   liveNodeCount: number;
-  shaderPreset: ShaderPreset;
   authenticated: boolean;
   wsConnected: boolean;
-  onChangeShader: (preset: ShaderPreset) => void;
   onSave: (payload: Partial<SettingsDto>) => Promise<void>;
   onTestAlert: (alerts: AlertConfig) => Promise<void>;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -55,10 +30,8 @@ interface SettingsPageProps {
 export function SettingsPage({
   settings,
   liveNodeCount,
-  shaderPreset,
   authenticated,
   wsConnected,
-  onChangeShader,
   onSave,
   onTestAlert,
   onChangePassword,
@@ -159,25 +132,8 @@ export function SettingsPage({
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      {/* Left 7 Cols: Appearance, Site Settings & Alert Rules */}
+      {/* Left 7 Cols: Site Settings & Alert Rules */}
       <form onSubmit={handleSubmit} className="space-y-5 xl:col-span-7">
-        <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
-          <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
-            浅色玻璃环境光场
-          </h2>
-          <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
-            即时切换本机浏览器背景光场色彩，无需登录，自动保存在本地
-          </p>
-          <div className="mt-4">
-            <PlanPicker
-              options={SHADER_OPTIONS}
-              value={shaderPreset}
-              onChange={onChangeShader}
-              legend="选择浅色玻璃环境光场"
-            />
-          </div>
-        </section>
-
         <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

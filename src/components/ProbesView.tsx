@@ -183,7 +183,7 @@ export function ProbesView({
               外部站点可用性
             </h2>
             <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
-              Cloudflare 边缘每 2 分钟独立探测一次，保留近 90 分钟采样
+              主控端每 2 分钟独立探测一次，保留近 90 分钟采样
             </p>
           </div>
 

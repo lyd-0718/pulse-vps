@@ -34,7 +34,7 @@ import {
   normalizeMonthlyAmount,
 } from "./lib/format";
 import { ConfirmDialog, type ConfirmDialogState } from "./components/AccessibleModal";
-import { AmbientShader, type ShaderPreset } from "./components/AmbientShader";
+import { AmbientShader } from "./components/AmbientShader";
 import { BillingView } from "./components/BillingView";
 import { ContainersView } from "./components/ContainersView";
 import { GlassSelect } from "./components/GlassSelect";
@@ -54,7 +54,6 @@ import { RollingNumber } from "./components/ui-moments/RollingNumber";
 
 type StatusFilter = "all" | "online" | "warn" | "offline";
 
-const VALID_SHADERS: ShaderPreset[] = ["silk-mesh", "soft-dunes", "lagoon-mist"];
 const CURRENCY_CYCLE: Record<CurrencyCode, CurrencyCode> = {
   CNY: "USD",
   USD: "EUR",
@@ -97,14 +96,6 @@ function parseHashRoute(): { tab: TabId; nodeId: string | null } {
 
 export function App() {
   const initialRoute = useMemo(() => parseHashRoute(), []);
-  const [shaderPreset, setShaderPreset] = useState<ShaderPreset>(() => {
-    try {
-      const saved = localStorage.getItem("pulsevps_shader_v2") as ShaderPreset | null;
-      return saved && VALID_SHADERS.includes(saved) ? saved : "silk-mesh";
-    } catch {
-      return "silk-mesh";
-    }
-  });
   const [tab, setTab] = useState<TabId>(initialRoute.tab);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -201,11 +192,12 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.remove("dark");
     try {
-      localStorage.setItem("pulsevps_shader_v2", shaderPreset);
+      // Theme picker was removed; drop the stale preference left by earlier builds.
+      localStorage.removeItem("pulsevps_shader_v2");
     } catch {
       // ignore
     }
-  }, [shaderPreset]);
+  }, []);
 
   const toggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -619,7 +611,7 @@ export function App() {
   if (liveData === null && !liveError) {
     return (
       <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden text-[#1d1d1f]">
-        <AmbientShader preset={shaderPreset} />
+        <AmbientShader />
         <div className="liquid-glass relative z-10 flex items-center gap-3 rounded-full px-5 py-3 text-[13px] font-medium text-[#4c515c]">
           <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
           <span>正在连接控制台…</span>
@@ -631,7 +623,7 @@ export function App() {
   if (liveData?.requiresAuth && !liveData.authenticated) {
     return (
       <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden px-4 text-[#111827]">
-        <AmbientShader preset={shaderPreset} />
+        <AmbientShader />
         <main className="liquid-glass relative z-10 w-full max-w-[388px] rounded-[20px] p-7 sm:p-8">
           <div className="flex flex-col items-center text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#007AFF]/[0.08] text-[#0058c4]">
@@ -692,8 +684,8 @@ export function App() {
 
   return (
     <div className="relative flex h-dvh w-full overflow-hidden text-[#1d1d1f]">
-      {/* Serene Stripe-Free WebGL Fluid Shader Backdrop */}
-      <AmbientShader preset={shaderPreset} />
+      {/* Single diffused mesh-gradient backdrop */}
+      <AmbientShader />
 
       {/* Left Persistent Admin Console Sidebar (locked full height, never scrolls with main workspace) */}
       <Sidebar
@@ -1178,10 +1170,8 @@ export function App() {
               <SettingsPage
                 settings={activeData.settings}
                 liveNodeCount={liveData?.nodes.length ?? 0}
-                shaderPreset={shaderPreset}
                 authenticated={isAuthenticatedLive}
                 wsConnected={wsConnected}
-                onChangeShader={setShaderPreset}
                 onSave={handleSaveSettings}
                 onTestAlert={handleTestAlert}
                 onChangePassword={handleChangePassword}

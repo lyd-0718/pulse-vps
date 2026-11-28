@@ -4,7 +4,6 @@ dist-agent/
 dist-server/
 server/webdist/*
 !server/webdist/.gitkeep
-.wrangler/
-.dev.vars
+server/dev.db*
 *.log
 .DS_Store

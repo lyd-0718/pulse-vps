@@ -1,11 +1,5 @@
 import { useEffect, useRef } from "react";
 
-export type ShaderPreset = "silk-mesh" | "soft-dunes" | "lagoon-mist";
-
-interface AmbientShaderProps {
-  preset: ShaderPreset;
-}
-
 const VERT_SRC = `
 attribute vec2 a_pos;
 varying vec2 v_uv;
@@ -15,10 +9,11 @@ void main() {
 }
 `;
 
-// True C-infinity Gaussian Diffused Mesh Gradient (弥散渐变):
-// - Pure analytic wide-radius Gaussian emitters (zero fbm ridges / zero hard boundaries)
-// - Linear-light weighted color blending (no muddy sRGB midtones)
-// - Triangular dithering (zero 8-bit color banding)
+// One diffused mesh gradient (弥散渐变) for the whole console:
+// - six very wide analytic Gaussian emitters drifting slowly, so no two points on screen are
+//   separated by a color edge (exp(-d²) has no shoulder);
+// - weighted blending in linear light so blue/lilac/peach midtones never turn grey;
+// - triangular dithering so 8-bit panels show no banding.
 const FRAG_SRC = `
 precision highp float;
 
@@ -26,7 +21,6 @@ varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform vec2 u_mouse;
-uniform int u_mode;
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -50,71 +44,47 @@ float gauss(vec2 uv, vec2 center, vec2 radius) {
 void main() {
   vec2 uv = v_uv;
   float aspect = u_resolution.x / max(1.0, u_resolution.y);
-  // Subtle aspect normalization so orbs stay organic across ultrawide & mobile
   vec2 scale = vec2(mix(1.0, aspect, 0.35), 1.0);
   vec2 pos = (uv - 0.5) * scale + 0.5;
 
-  // Very gentle pointer parallax
-  vec2 parallax = (u_mouse - 0.5) * 0.03;
+  vec2 parallax = (u_mouse - 0.5) * 0.025;
+  float t = u_time * 0.09;
 
-  // Slow, meditative Lissajous drift
-  float t = u_time * 0.11;
+  vec2 c1 = vec2(0.14 + 0.10 * sin(t * 0.90),       0.82 + 0.09 * cos(t * 0.72)) + parallax * 0.7;
+  vec2 c2 = vec2(0.86 + 0.10 * cos(t * 0.78 + 1.4), 0.78 + 0.10 * sin(t * 0.68 + 0.8)) - parallax * 0.5;
+  vec2 c3 = vec2(0.84 + 0.11 * sin(t * 0.65 + 2.6), 0.16 + 0.10 * cos(t * 0.84 + 1.9)) + parallax * 0.6;
+  vec2 c4 = vec2(0.16 + 0.10 * cos(t * 0.74 + 3.8), 0.18 + 0.09 * sin(t * 0.80 + 2.5)) - parallax * 0.6;
+  vec2 c5 = vec2(0.52 + 0.14 * sin(t * 0.52 + 0.9), 0.56 + 0.10 * cos(t * 0.58 + 2.1)) + parallax * 0.4;
+  vec2 c6 = vec2(0.50 + 0.16 * cos(t * 0.47 + 4.2), 0.06 + 0.08 * sin(t * 0.61 + 3.3)) - parallax * 0.3;
 
-  vec2 c1 = vec2(0.16 + 0.12 * sin(t * 0.90),       0.84 + 0.10 * cos(t * 0.72)) + parallax * 0.7;
-  vec2 c2 = vec2(0.84 + 0.11 * cos(t * 0.78 + 1.4), 0.80 + 0.12 * sin(t * 0.68 + 0.8)) - parallax * 0.5;
-  vec2 c3 = vec2(0.82 + 0.12 * sin(t * 0.65 + 2.6), 0.16 + 0.11 * cos(t * 0.84 + 1.9)) + parallax * 0.6;
-  vec2 c4 = vec2(0.18 + 0.11 * cos(t * 0.74 + 3.8), 0.18 + 0.10 * sin(t * 0.80 + 2.5)) - parallax * 0.6;
-  vec2 c5 = vec2(0.50 + 0.14 * sin(t * 0.52 + 0.9), 0.52 + 0.10 * cos(t * 0.58 + 2.1)) + parallax * 0.4;
+  float w0 = 0.62;
+  float w1 = gauss(pos, c1, vec2(0.80, 0.78)) * 1.10;
+  float w2 = gauss(pos, c2, vec2(0.82, 0.76)) * 1.02;
+  float w3 = gauss(pos, c3, vec2(0.84, 0.80)) * 1.06;
+  float w4 = gauss(pos, c4, vec2(0.80, 0.82)) * 1.00;
+  float w5 = gauss(pos, c5, vec2(0.90, 0.86)) * 0.70;
+  float w6 = gauss(pos, c6, vec2(0.88, 0.70)) * 0.78;
 
-  // Ultra-wide diffusion radii so every hue blends seamlessly edge-to-edge
-  float w0 = 0.58;
-  float w1 = gauss(pos, c1, vec2(0.76, 0.74)) * 1.15;
-  float w2 = gauss(pos, c2, vec2(0.78, 0.72)) * 1.08;
-  float w3 = gauss(pos, c3, vec2(0.80, 0.76)) * 1.12;
-  float w4 = gauss(pos, c4, vec2(0.76, 0.78)) * 1.05;
-  float w5 = gauss(pos, c5, vec2(0.85, 0.82)) * 0.72;
+  vec3 colBase = vec3(0.958, 0.961, 0.972); // 云白底
+  vec3 col1    = vec3(0.812, 0.886, 0.992); // 晴空蓝
+  vec3 col2    = vec3(0.898, 0.862, 0.992); // 淡丁香
+  vec3 col3    = vec3(0.992, 0.886, 0.858); // 杏桃
+  vec3 col4    = vec3(0.838, 0.948, 0.936); // 薄荷
+  vec3 col5    = vec3(0.992, 0.980, 0.952); // 香槟白
+  vec3 col6    = vec3(0.990, 0.886, 0.914); // 樱花粉
 
-  vec3 colBase, col1, col2, col3, col4, col5;
-
-  if (u_mode == 0) {
-    // Silk Mesh — 晨光弥散 (天青蓝 × 浅丁香 × 暖蜜桃 × 清薄荷)
-    colBase = vec3(0.955, 0.963, 0.978);
-    col1    = vec3(0.825, 0.896, 0.992);
-    col2    = vec3(0.902, 0.866, 0.992);
-    col3    = vec3(0.992, 0.888, 0.864);
-    col4    = vec3(0.836, 0.950, 0.942);
-    col5    = vec3(0.986, 0.989, 0.996);
-  } else if (u_mode == 1) {
-    // Soft Dunes — 暖阳弥散 (香槟杏 × 樱花雾粉 × 淡薰衣草 × 象牙瓷白)
-    colBase = vec3(0.968, 0.957, 0.943);
-    col1    = vec3(0.990, 0.900, 0.826);
-    col2    = vec3(0.986, 0.876, 0.898);
-    col3    = vec3(0.896, 0.892, 0.974);
-    col4    = vec3(0.976, 0.934, 0.868);
-    col5    = vec3(0.994, 0.986, 0.976);
-  } else {
-    // Lagoon Mist — 海雾弥散 (海盐青釉 × 冰湖浅蓝 × 晴空淡紫 × 翡翠薄荷)
-    colBase = vec3(0.948, 0.968, 0.976);
-    col1    = vec3(0.818, 0.940, 0.934);
-    col2    = vec3(0.832, 0.908, 0.990);
-    col3    = vec3(0.892, 0.896, 0.986);
-    col4    = vec3(0.866, 0.954, 0.916);
-    col5    = vec3(0.985, 0.993, 0.997);
-  }
-
-  // Normalized linear-light Gaussian accumulation (100% smooth, zero boundaries)
   vec3 linSum =
     toLinear(colBase) * w0 +
     toLinear(col1)    * w1 +
     toLinear(col2)    * w2 +
     toLinear(col3)    * w3 +
     toLinear(col4)    * w4 +
-    toLinear(col5)    * w5;
+    toLinear(col5)    * w5 +
+    toLinear(col6)    * w6;
 
-  float wTotal = w0 + w1 + w2 + w3 + w4 + w5;
+  float wTotal = w0 + w1 + w2 + w3 + w4 + w5 + w6;
   vec3 col = toSRGB(linSum / wTotal);
 
-  // Triangular dithering (~1 LSB) eliminates 8-bit pastel banding completely
   float n1 = hash12(gl_FragCoord.xy + fract(u_time) * 19.3);
   float n2 = hash12(gl_FragCoord.xy + vec2(17.1, 31.7) + fract(u_time) * 11.7);
   float dither = (n1 + n2 - 1.0) * (1.25 / 255.0);
@@ -136,15 +106,12 @@ function compileShader(gl: WebGLRenderingContext, type: number, src: string): We
   return shader;
 }
 
-export function AmbientShader({ preset }: AmbientShaderProps) {
+/**
+ * Fixed full-viewport backdrop. When WebGL is unavailable the canvas stays transparent and the
+ * CSS gradient declared on <html> in index.css shows through instead.
+ */
+export function AmbientShader() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const modeRef = useRef<number>(0);
-  const drawOnceRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    modeRef.current = preset === "silk-mesh" ? 0 : preset === "soft-dunes" ? 1 : 2;
-    drawOnceRef.current?.();
-  }, [preset]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -175,7 +142,6 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
     const uTime = gl.getUniformLocation(prog, "u_time");
     const uRes = gl.getUniformLocation(prog, "u_resolution");
     const uMouse = gl.getUniformLocation(prog, "u_mouse");
-    const uMode = gl.getUniformLocation(prog, "u_mode");
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduceMotion = motionQuery.matches;
@@ -185,17 +151,18 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
     let mx = 0.5;
     let my = 0.5;
     const start = performance.now();
+    const elapsed = () => (reduceMotion ? 1.5 : (performance.now() - start) * 0.001);
 
     const renderFrame = (elapsedSec: number) => {
       gl.uniform1f(uTime, elapsedSec);
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform2f(uMouse, mx, my);
-      gl.uniform1i(uMode, modeRef.current);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // The gradient is low-frequency; rendering at 1.25x DPR max keeps it smooth and cheap.
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const w = Math.floor(window.innerWidth * dpr);
       const h = Math.floor(window.innerHeight * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -203,10 +170,8 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
         canvas.height = h;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
-      renderFrame(reduceMotion ? 1.5 : (performance.now() - start) * 0.001);
+      renderFrame(elapsed());
     };
-
-    drawOnceRef.current = () => renderFrame(reduceMotion ? 1.5 : (performance.now() - start) * 0.001);
 
     const onMove = (e: PointerEvent) => {
       if (reduceMotion) return;
@@ -218,16 +183,13 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
 
     let rafId = 0;
     let lastDraw = 0;
-    let lastMode = -1;
 
     const frame = (now: number) => {
       if (reduceMotion) return;
       rafId = requestAnimationFrame(frame);
       if (document.hidden) return;
-      const modeChanged = modeRef.current !== lastMode;
-      if (!modeChanged && now - lastDraw < 34) return;
+      if (now - lastDraw < 34) return;
       lastDraw = now;
-      lastMode = modeRef.current;
       mx += (targetMx - mx) * 0.05;
       my += (targetMy - my) * 0.05;
       renderFrame((now - start) * 0.001);
@@ -252,7 +214,6 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
     }
 
     return () => {
-      drawOnceRef.current = null;
       cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("resize", resize);
