@@ -15,6 +15,10 @@ void main() {
 }
 `;
 
+// True C-infinity Gaussian Diffused Mesh Gradient (弥散渐变):
+// - Pure analytic wide-radius Gaussian emitters (zero fbm ridges / zero hard boundaries)
+// - Linear-light weighted color blending (no muddy sRGB midtones)
+// - Triangular dithering (zero 8-bit color banding)
 const FRAG_SRC = `
 precision highp float;
 
@@ -24,89 +28,97 @@ uniform vec2 u_resolution;
 uniform vec2 u_mouse;
 uniform int u_mode;
 
-float hash21(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+vec3 toLinear(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(2.2));
 }
 
-float fbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.52;
-  mat2 rot = mat2(0.82, 0.57, -0.57, 0.82);
-  for (int i = 0; i < 4; i++) {
-    v += a * noise(p);
-    p = rot * p * 1.92;
-    a *= 0.48;
-  }
-  return v;
+vec3 toSRGB(vec3 c) {
+  return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+}
+
+float gauss(vec2 uv, vec2 center, vec2 radius) {
+  vec2 d = (uv - center) / radius;
+  return exp(-dot(d, d));
 }
 
 void main() {
   vec2 uv = v_uv;
   float aspect = u_resolution.x / max(1.0, u_resolution.y);
-  vec2 p = vec2((uv.x - 0.5) * aspect * 0.72 + 0.5, uv.y * 0.85);
-  p += (u_mouse - 0.5) * 0.035;
+  // Subtle aspect normalization so orbs stay organic across ultrawide & mobile
+  vec2 scale = vec2(mix(1.0, aspect, 0.35), 1.0);
+  vec2 pos = (uv - 0.5) * scale + 0.5;
 
-  float t = u_time * 0.16;
+  // Very gentle pointer parallax
+  vec2 parallax = (u_mouse - 0.5) * 0.03;
 
-  vec2 warp = vec2(
-    fbm(p * 1.15 + vec2(t, -t * 0.7)),
-    fbm(p * 1.15 + vec2(-t * 0.8 + 4.1, t * 0.65 + 2.3))
-  );
-  float field = fbm(p * 1.1 + warp * 1.15 + vec2(t * 0.45, -t * 0.35));
-  float sweep = smoothstep(0.0, 1.0, 0.5 + 0.5 * sin((p.x * 1.35 + p.y * 0.85) * 2.2 + warp.x * 2.0 - t * 1.3));
-  float cornerGlow = smoothstep(1.15, 0.05, length(uv - vec2(0.14, 0.88)));
-  float bottomGlow = smoothstep(1.1, 0.0, length(uv - vec2(0.86, 0.12)));
+  // Slow, meditative Lissajous drift
+  float t = u_time * 0.11;
 
-  vec3 col;
+  vec2 c1 = vec2(0.16 + 0.12 * sin(t * 0.90),       0.84 + 0.10 * cos(t * 0.72)) + parallax * 0.7;
+  vec2 c2 = vec2(0.84 + 0.11 * cos(t * 0.78 + 1.4), 0.80 + 0.12 * sin(t * 0.68 + 0.8)) - parallax * 0.5;
+  vec2 c3 = vec2(0.82 + 0.12 * sin(t * 0.65 + 2.6), 0.16 + 0.11 * cos(t * 0.84 + 1.9)) + parallax * 0.6;
+  vec2 c4 = vec2(0.18 + 0.11 * cos(t * 0.74 + 3.8), 0.18 + 0.10 * sin(t * 0.80 + 2.5)) - parallax * 0.6;
+  vec2 c5 = vec2(0.50 + 0.14 * sin(t * 0.52 + 0.9), 0.52 + 0.10 * cos(t * 0.58 + 2.1)) + parallax * 0.4;
+
+  // Ultra-wide diffusion radii so every hue blends seamlessly edge-to-edge
+  float w0 = 0.58;
+  float w1 = gauss(pos, c1, vec2(0.76, 0.74)) * 1.15;
+  float w2 = gauss(pos, c2, vec2(0.78, 0.72)) * 1.08;
+  float w3 = gauss(pos, c3, vec2(0.80, 0.76)) * 1.12;
+  float w4 = gauss(pos, c4, vec2(0.76, 0.78)) * 1.05;
+  float w5 = gauss(pos, c5, vec2(0.85, 0.82)) * 0.72;
+
+  vec3 colBase, col1, col2, col3, col4, col5;
+
   if (u_mode == 0) {
-    // Whisper-light Anodized Cloud Mist — serene, airy, zero harsh contrast against sidebar
-    vec3 cBase  = vec3(0.942, 0.953, 0.973);
-    vec3 cSky   = vec3(0.896, 0.922, 0.964);
-    vec3 cSlate = vec3(0.922, 0.918, 0.962);
-    vec3 cWarm  = vec3(0.958, 0.938, 0.928);
-
-    col = mix(cBase, cSky, smoothstep(0.16, 0.86, field) * 0.62);
-    col = mix(col, cSlate, smoothstep(0.28, 0.88, warp.y * sweep) * 0.42);
-    col = mix(col, cWarm, bottomGlow * (0.40 + 0.30 * warp.x) * 0.48);
-    col = mix(col, vec3(0.968, 0.974, 0.986), cornerGlow * 0.38);
+    // Silk Mesh — 晨光弥散 (天青蓝 × 浅丁香 × 暖蜜桃 × 清薄荷)
+    colBase = vec3(0.955, 0.963, 0.978);
+    col1    = vec3(0.825, 0.896, 0.992);
+    col2    = vec3(0.902, 0.866, 0.992);
+    col3    = vec3(0.992, 0.888, 0.864);
+    col4    = vec3(0.836, 0.950, 0.942);
+    col5    = vec3(0.986, 0.989, 0.996);
   } else if (u_mode == 1) {
-    // Soft Alabaster & Warm Champagne Veil
-    vec3 cStone = vec3(0.956, 0.946, 0.932);
-    vec3 cSand  = vec3(0.940, 0.916, 0.892);
-    vec3 cRose  = vec3(0.946, 0.914, 0.916);
-    vec3 cSlate = vec3(0.916, 0.924, 0.948);
-
-    col = mix(cStone, cSand, smoothstep(0.18, 0.86, field) * 0.56);
-    col = mix(col, cRose, smoothstep(0.28, 0.88, sweep * warp.y) * 0.38);
-    col = mix(col, cSlate, bottomGlow * (0.36 + 0.30 * warp.x) * 0.42);
-    col = mix(col, vec3(0.974, 0.968, 0.958), cornerGlow * 0.40);
+    // Soft Dunes — 暖阳弥散 (香槟杏 × 樱花雾粉 × 淡薰衣草 × 象牙瓷白)
+    colBase = vec3(0.968, 0.957, 0.943);
+    col1    = vec3(0.990, 0.900, 0.826);
+    col2    = vec3(0.986, 0.876, 0.898);
+    col3    = vec3(0.896, 0.892, 0.974);
+    col4    = vec3(0.976, 0.934, 0.868);
+    col5    = vec3(0.994, 0.986, 0.976);
   } else {
-    // Airy Glacier Veil — bright, harmonious, zero dark-teal seam
-    vec3 cMist  = vec3(0.938, 0.956, 0.964);
-    vec3 cAqua  = vec3(0.892, 0.936, 0.936);
-    vec3 cAzure = vec3(0.896, 0.928, 0.962);
-    vec3 cCloud = vec3(0.966, 0.974, 0.980);
-
-    col = mix(cMist, cAzure, smoothstep(0.18, 0.86, field) * 0.58);
-    col = mix(col, cAqua, smoothstep(0.26, 0.88, sweep * (0.4 + warp.x * 0.6)) * 0.52);
-    col = mix(col, cCloud, cornerGlow * 0.42);
+    // Lagoon Mist — 海雾弥散 (海盐青釉 × 冰湖浅蓝 × 晴空淡紫 × 翡翠薄荷)
+    colBase = vec3(0.948, 0.968, 0.976);
+    col1    = vec3(0.818, 0.940, 0.934);
+    col2    = vec3(0.832, 0.908, 0.990);
+    col3    = vec3(0.892, 0.896, 0.986);
+    col4    = vec3(0.866, 0.954, 0.916);
+    col5    = vec3(0.985, 0.993, 0.997);
   }
 
-  float grain = (hash21(gl_FragCoord.xy + fract(u_time) * 13.0) - 0.5) * 0.011;
-  col = clamp(col + grain, 0.0, 1.0);
+  // Normalized linear-light Gaussian accumulation (100% smooth, zero boundaries)
+  vec3 linSum =
+    toLinear(colBase) * w0 +
+    toLinear(col1)    * w1 +
+    toLinear(col2)    * w2 +
+    toLinear(col3)    * w3 +
+    toLinear(col4)    * w4 +
+    toLinear(col5)    * w5;
+
+  float wTotal = w0 + w1 + w2 + w3 + w4 + w5;
+  vec3 col = toSRGB(linSum / wTotal);
+
+  // Triangular dithering (~1 LSB) eliminates 8-bit pastel banding completely
+  float n1 = hash12(gl_FragCoord.xy + fract(u_time) * 19.3);
+  float n2 = hash12(gl_FragCoord.xy + vec2(17.1, 31.7) + fract(u_time) * 11.7);
+  float dither = (n1 + n2 - 1.0) * (1.25 / 255.0);
+  col = clamp(col + dither, 0.0, 1.0);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -216,8 +228,8 @@ export function AmbientShader({ preset }: AmbientShaderProps) {
       if (!modeChanged && now - lastDraw < 34) return;
       lastDraw = now;
       lastMode = modeRef.current;
-      mx += (targetMx - mx) * 0.06;
-      my += (targetMy - my) * 0.06;
+      mx += (targetMx - mx) * 0.05;
+      my += (targetMy - my) * 0.05;
       renderFrame((now - start) * 0.001);
     };
 

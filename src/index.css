@@ -285,19 +285,19 @@
     transform: scaleY(1.18);
   }
 
-  /* Seamless Borderless Tonal Sidebar & Topbar — melts into the light cloud canvas via subtle tonal plane only */
+  /* Seamless Borderless Tonal Sidebar & Topbar — uniform translucent veil letting the diffused gradient flow continuously */
   .liquid-sidebar {
     isolation: isolate;
-    background: rgba(255, 255, 255, 0.46);
-    backdrop-filter: blur(28px) saturate(140%);
-    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    background: rgba(255, 255, 255, 0.44);
+    backdrop-filter: blur(28px) saturate(145%);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
   }
 
   .liquid-topbar {
     isolation: isolate;
-    background: rgba(242, 245, 250, 0.56);
-    backdrop-filter: blur(22px) saturate(140%);
-    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    background: rgba(255, 255, 255, 0.44);
+    backdrop-filter: blur(24px) saturate(145%);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
   }
 
   /* ---------- ui-moments inspired micro-interaction controls (MIT) ---------- */

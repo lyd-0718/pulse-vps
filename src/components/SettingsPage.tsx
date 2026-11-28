@@ -7,9 +7,24 @@ import { LeafSegmentedControl } from "./ui-moments/LeafSegmentedControl";
 import { PlanPicker } from "./ui-moments/PlanPicker";
 
 const SHADER_OPTIONS: ReadonlyArray<{ id: ShaderPreset; label: string; desc: string; swatch: string }> = [
-  { id: "silk-mesh", label: "Silk Mesh", desc: "冷雾阳极铝光场", swatch: "linear-gradient(135deg,#b9cce8,#e9d9d0)" },
-  { id: "soft-dunes", label: "Soft Dunes", desc: "暖石膏香槟光晕", swatch: "linear-gradient(135deg,#e2cfc0,#cdd4e2)" },
-  { id: "lagoon-mist", label: "Lagoon Mist", desc: "冰川青釉薄雾", swatch: "linear-gradient(135deg,#b6d8d4,#bad0e8)" },
+  {
+    id: "silk-mesh",
+    label: "Silk Mesh",
+    desc: "晨光弥散 · 晴空蓝紫蜜桃",
+    swatch: "radial-gradient(circle at 22% 25%, #d2e4fd, transparent 62%), radial-gradient(circle at 80% 78%, #fde2dc, transparent 64%), linear-gradient(135deg, #e6ddfd, #d5f2ef)",
+  },
+  {
+    id: "soft-dunes",
+    label: "Soft Dunes",
+    desc: "暖阳弥散 · 香槟樱花象牙",
+    swatch: "radial-gradient(circle at 24% 28%, #fce6d2, transparent 62%), radial-gradient(circle at 78% 72%, #e4e3f8, transparent 64%), linear-gradient(135deg, #fbdfe5, #f9eedd)",
+  },
+  {
+    id: "lagoon-mist",
+    label: "Lagoon Mist",
+    desc: "海雾弥散 · 青釉冰湖薄荷",
+    swatch: "radial-gradient(circle at 22% 28%, #d0f0ee, transparent 62%), radial-gradient(circle at 78% 76%, #e3e4fb, transparent 64%), linear-gradient(135deg, #d4e8fd, #dcf4ea)",
+  },
 ];
 
 const DEFAULT_ALERTS: AlertConfig = {
