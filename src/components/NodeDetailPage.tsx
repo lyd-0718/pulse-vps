@@ -153,7 +153,7 @@ function LatencyCell({ probe }: { probe?: NodeProbeResult }) {
   return (
     <span className={`font-mono-num font-semibold ${latencyTone(probe)}`} title={`${probe.name} · ${probe.target}`}>
       {probe.latencyMs.toFixed(1)}
-      <span className="ml-0.5 text-[10.5px] font-medium text-[#6b7280]">ms</span>
+      <span className="ml-0.5 text-[10.5px] font-medium text-[#5f6572]">ms</span>
       {probe.lossPct > 0 && (
         <span className="ml-1.5 text-[10.5px] font-semibold text-[#9a4500]">{probe.lossPct.toFixed(0)}% 丢包</span>
       )}
@@ -242,7 +242,7 @@ function ChartCaption({ title, legend }: { title: string; legend: Array<{ label:
 function LedgerGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#6b7280]">{title}</div>
+      <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">{title}</div>
       <dl className="mt-1">{children}</dl>
     </div>
   );
@@ -693,7 +693,7 @@ export function NodeDetailPage({
                             className="rounded-l-[8px] py-2.5 pr-3 pl-2.5 text-left font-medium text-[#1d1d1f]"
                           >
                             {city ?? area}
-                            {city && <span className="ml-1.5 text-[11px] font-normal text-[#6b7280]">{area}</span>}
+                            {city && <span className="ml-1.5 text-[11px] font-normal text-[#5f6572]">{area}</span>}
                           </th>
                           {CARRIER_COLUMNS.map((col, colIdx) => (
                             <td
@@ -721,7 +721,7 @@ export function NodeDetailPage({
                             {avg !== null ? (
                               <span className="font-mono-num font-semibold text-[#1d1d1f]">
                                 {avg.toFixed(1)}
-                                <span className="ml-0.5 text-[10.5px] font-medium text-[#6b7280]">ms</span>
+                                <span className="ml-0.5 text-[10.5px] font-medium text-[#5f6572]">ms</span>
                               </span>
                             ) : (
                               <span className="text-[#9ca3af]">—</span>
@@ -736,7 +736,7 @@ export function NodeDetailPage({
 
               {probeMatrix.globalProbes.length > 0 && (
                 <div className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 px-2.5 text-[12.5px]">
-                  <span className="text-[11.5px] font-semibold tracking-[0.01em] text-[#6b7280]">海外基准</span>
+                  <span className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">海外基准</span>
                   {probeMatrix.globalProbes.map((p) => (
                     <span key={p.targetId} className="inline-flex items-baseline gap-2">
                       <span className="text-[#4c515c]">{p.name}</span>
@@ -748,13 +748,13 @@ export function NodeDetailPage({
 
               {probeMatrix.customProbes.length > 0 && (
                 <div className="mt-4 px-2.5">
-                  <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#6b7280]">其他线路</div>
+                  <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">其他线路</div>
                   <ul className="mt-1">
                     {probeMatrix.customProbes.map(({ probe, carrierLabel }) => (
                       <li key={probe.targetId} className="flex items-baseline justify-between gap-3 py-1.5 text-[12.5px]">
                         <span className="min-w-0 truncate text-[#1d1d1f]">
                           {probe.name}
-                          <span className="ml-1.5 text-[11px] text-[#6b7280]">{carrierLabel}</span>
+                          <span className="ml-1.5 text-[11px] text-[#5f6572]">{carrierLabel}</span>
                         </span>
                         <LatencyCell probe={probe} />
                       </li>
