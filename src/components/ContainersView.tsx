@@ -79,7 +79,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
   return (
     <div className="space-y-5">
       {/* Clean Activity Monitor Summary Bar (decorative dot matrix removed) */}
-      <section className="liquid-glass grid grid-cols-2 divide-y divide-[#1d1d1f]/[0.07] rounded-[16px] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <section className="liquid-glass grid grid-cols-2 gap-2 rounded-[16px] p-2 sm:grid-cols-4">
         <div className="px-5 py-4">
           <div className="text-[12px] font-medium text-[#4c515c]">容器总数</div>
           <div className="apple-nums mt-1 text-[24px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
@@ -151,9 +151,9 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
           />
         </div>
 
-        <div className="overflow-x-auto border-t border-[#1d1d1f]/[0.08]">
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
-            <thead className="border-b border-[#1d1d1f]/[0.08] text-[12px] text-[#4c515c]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
               <tr>
                 <th className="px-3 py-3 font-medium">
                   <button type="button" onClick={() => toggleSort("host")} className="inline-flex items-center gap-1 hover:text-[#1d1d1f]">
@@ -179,7 +179,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1d1d1f]/[0.06]">
+            <tbody className="[&>tr:nth-child(even)]:bg-[#0f172a]/[0.018]">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-10 text-center text-[#555a66]">

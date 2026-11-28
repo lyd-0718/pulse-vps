@@ -189,7 +189,7 @@ export function BillingView({
             {renewalQueue.length === 0 ? (
               <div className="py-8 text-center text-[12.5px] text-[#555a66]">暂无已登记到期日的主机</div>
             ) : (
-              <div className="mt-3.5 divide-y divide-[#1d1d1f]/[0.07]" onMouseLeave={() => setHoveredNodeId(null)}>
+              <div className="mt-3.5 space-y-1.5" onMouseLeave={() => setHoveredNodeId(null)}>
                 {renewalQueue.map((item) => {
                   const urgent = item.days !== null && item.days <= 10;
                   const highlighted = hoveredNodeId === item.node.id;
@@ -198,8 +198,8 @@ export function BillingView({
                     <div
                       key={item.node.id}
                       onMouseEnter={() => setHoveredNodeId(item.node.id)}
-                      className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2 py-2 transition ${
-                        highlighted ? "bg-white/70" : "hover:bg-white/45"
+                      className={`flex min-h-[46px] w-full items-center justify-between gap-2 rounded-[12px] px-3 py-2 transition ${
+                        highlighted ? "bg-[#0f172a]/[0.05]" : "bg-[#0f172a]/[0.024] hover:bg-[#0f172a]/[0.045]"
                       }`}
                     >
                       <button
@@ -281,28 +281,28 @@ export function BillingView({
           </div>
         </div>
 
-        <div className="overflow-x-auto border-t border-[#1d1d1f]/[0.08]" onMouseLeave={() => setHoveredNodeId(null)}>
+        <div className="overflow-x-auto" onMouseLeave={() => setHoveredNodeId(null)}>
           <table className="w-full text-left text-[12.5px]">
-            <thead className="border-b border-[#1d1d1f]/[0.08] text-[12px] text-[#4c515c]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
               <tr>
-                <th className="px-3 py-3 font-medium">主机 / 服务商</th>
-                <th className="px-3 py-3 font-medium">规格</th>
-                <th className="px-3 py-3 font-medium">周期原价</th>
-                <th className="px-3 py-3 font-medium">折合月费</th>
-                <th className="px-3 py-3 font-medium">月流量</th>
-                <th className="px-3 py-3 font-medium">到期时间</th>
-                <th className="px-3 py-3 font-medium">续费与备注</th>
-                {authenticated && <th className="px-3 py-3 text-right font-medium">操作</th>}
+                <th className="rounded-l-[10px] px-3 py-2.5 font-medium">主机 / 服务商</th>
+                <th className="px-3 py-2.5 font-medium">规格</th>
+                <th className="px-3 py-2.5 font-medium">周期原价</th>
+                <th className="px-3 py-2.5 font-medium">折合月费</th>
+                <th className="px-3 py-2.5 font-medium">月流量</th>
+                <th className="px-3 py-2.5 font-medium">到期时间</th>
+                <th className={`px-3 py-2.5 font-medium ${!authenticated ? "rounded-r-[10px]" : ""}`}>续费与备注</th>
+                {authenticated && <th className="rounded-r-[10px] px-3 py-2.5 text-right font-medium">操作</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1d1d1f]/[0.06]">
+            <tbody>
               {sortedLedger.map(({ node, monthly, days }) => {
                 const highlighted = hoveredNodeId === node.id;
                 return (
                   <tr
                     key={node.id}
                     onMouseEnter={() => setHoveredNodeId(node.id)}
-                    className={`transition ${highlighted ? "bg-white/65" : "hover:bg-white/40"}`}
+                    className={`transition ${highlighted ? "bg-[#007AFF]/[0.045]" : "even:bg-[#0f172a]/[0.018] hover:bg-[#0f172a]/[0.032]"}`}
                   >
                     <td className="whitespace-nowrap px-3 py-3.5">
                       <button

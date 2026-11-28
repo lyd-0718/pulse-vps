@@ -215,7 +215,7 @@ export function ProbesView({
           )}
         </div>
 
-        <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 border-t border-[#1d1d1f]/[0.08] pt-5 md:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {edgeTargets.length === 0 ? (
             <div className="col-span-full py-6 text-center text-[12.5px] text-[#555a66]">
               暂无外部站点拨测目标
@@ -235,7 +235,7 @@ export function ProbesView({
               return (
                 <div
                   key={target.id}
-                  className="border-b border-[#1d1d1f]/[0.07] pb-4 last:border-b-0 md:[&:nth-last-child(-n+2)]:border-b-0"
+                  className="liquid-inset rounded-[12px] p-3.5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -319,11 +319,11 @@ export function ProbesView({
         </div>
 
         <div
-          className="mt-4 overflow-x-auto border-t border-[#1d1d1f]/[0.08]"
+          className="mt-4 overflow-x-auto"
           onMouseLeave={() => setHoveredCell(null)}
         >
           <table className="w-full text-left text-[12.5px]">
-            <thead className="border-b border-[#1d1d1f]/[0.08] text-[12px] text-[#4c515c]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
               <tr>
                 <th className="min-w-[200px] px-3 py-3 font-medium">
                   拨测线路 <span className="font-mono-num text-[11px] text-[#555a66]">({filteredTargets.length})</span>
@@ -364,7 +364,7 @@ export function ProbesView({
                 {canManage && <th className="w-10 px-2 py-3 text-right font-medium" aria-label="操作" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1d1d1f]/[0.06]">
+            <tbody className="[&>tr:nth-child(even)]:bg-[#0f172a]/[0.018]">
               {nodes.length === 0 ? (
                 <tr>
                   <td colSpan={colSpanAll} className="p-8 text-center text-[#555a66]">

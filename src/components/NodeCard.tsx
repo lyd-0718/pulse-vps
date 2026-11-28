@@ -142,7 +142,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
           </button>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-[6px] border border-[#0f172a]/[0.09] bg-[#0f172a]/[0.03] px-1.5 py-0.5 font-mono-num text-[10.5px] font-medium text-[#475569]">
+            <span className="rounded-[6px] bg-[#0f172a]/[0.045] px-1.5 py-0.5 font-mono-num text-[10.5px] font-medium text-[#475569]">
               {osShortLabel(node.os)}
             </span>
             <span className="text-[15.5px] leading-none" aria-hidden="true">
@@ -177,7 +177,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
                 title={`直达 ${node.provider || node.name} 续费 / 控制台`}
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] border border-[#0058c4]/20 bg-[#007AFF]/[0.06] px-2 text-[10.5px] font-medium text-[#0058c4] transition hover:border-[#0058c4]/40 hover:bg-[#007AFF]/[0.12]"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] bg-[#007AFF]/[0.08] px-2 text-[10.5px] font-medium text-[#0058c4] transition hover:bg-[#007AFF]/[0.15]"
               >
                 <span>续费</span>
                 <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -191,7 +191,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               }}
               aria-label={`切换速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "B/s"}`}
               title="点击切换 B/s 与 bps 速率单位"
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] border border-[#0f172a]/[0.08] bg-white/75 px-2 font-mono-num text-[10.5px] font-medium text-[#475569] shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition hover:border-[#0058c4]/30 hover:bg-white hover:text-[#0058c4]"
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] bg-[#0f172a]/[0.045] px-2 font-mono-num text-[10.5px] font-medium text-[#475569] transition hover:bg-[#0f172a]/[0.085] hover:text-[#111827]"
             >
               <span>{speedUnit === "bits" ? "Mbps" : "MB/s"}</span>
               <RefreshCw className="h-2.5 w-2.5" aria-hidden="true" />
@@ -200,8 +200,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         </div>
       </div>
 
-      {/* Row 2: 2x2 Precision Resource Meters (restrained graphite icons, luminous bars) */}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[#0f172a]/[0.07] pt-3">
+      {/* Row 2: 2x2 Precision Resource Meters (borderless breathing space) */}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-1">
         {/* CPU */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1 text-[12px]">
@@ -313,8 +313,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         </div>
       </div>
 
-      {/* Row 3: Machined 3-Column Recessed Instrument Strip */}
-      <div className="liquid-inset grid grid-cols-[1.12fr_0.94fr_0.94fr] divide-x divide-[#0f172a]/[0.07] rounded-[11px] py-2 text-[11px]">
+      {/* Row 3: Borderless 3-Column Tonal Telemetry Strip */}
+      <div className="liquid-inset grid grid-cols-[1.12fr_0.94fr_0.94fr] gap-1 rounded-[12px] px-1.5 py-2 text-[11px]">
         <div className="min-w-0 space-y-0.5 px-2">
           <div className="font-mono-num flex items-center gap-0.5 truncate font-medium text-[#156230]">
             <ArrowUp className="h-3 w-3 shrink-0" aria-hidden="true" />

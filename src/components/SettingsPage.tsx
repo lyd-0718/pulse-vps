@@ -342,19 +342,17 @@ export function SettingsPage({
                 </label>
               </div>
 
-              <div className="liquid-inset space-y-2.5 rounded-[16px] p-3.5">
+              <div className="liquid-inset space-y-3 rounded-[12px] p-3.5">
                 <InkSwitch
                   checked={alerts.notifyOffline}
                   onChange={(v) => setAlerts((a) => ({ ...a, notifyOffline: v }))}
                   label="主机离线 / 恢复上线通知"
                 />
-                <div className="border-t border-[#1d1d1f]/[0.07] pt-2.5">
-                  <InkSwitch
-                    checked={alerts.notifyEdgeDown}
-                    onChange={(v) => setAlerts((a) => ({ ...a, notifyEdgeDown: v }))}
-                    label="外部站点不可用通知"
-                  />
-                </div>
+                <InkSwitch
+                  checked={alerts.notifyEdgeDown}
+                  onChange={(v) => setAlerts((a) => ({ ...a, notifyEdgeDown: v }))}
+                  label="外部站点不可用通知"
+                />
               </div>
 
               {error && (
@@ -396,8 +394,8 @@ export function SettingsPage({
             独立 VPS 单二进制运行，零云端额度限制，与受监控主机完全物理隔离
           </p>
 
-          <div className="mt-4 liquid-inset divide-y divide-[#0f172a]/[0.07] rounded-[12px] px-4 text-[12.5px] text-[#4c515c]">
-            <div className="flex items-center justify-between py-2.5">
+          <div className="mt-4 liquid-inset space-y-0.5 rounded-[12px] p-2 text-[12.5px] text-[#4c5565]">
+            <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>实时传输通道</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
                 <span
@@ -408,27 +406,27 @@ export function SettingsPage({
                 {wsConnected ? "WebSocket 已连接" : "HTTP 轮询兜底"}
               </span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] bg-white/55 px-3 py-2">
               <span>接入节点数</span>
               <span className="font-mono-num font-semibold text-[#111827]">{liveNodeCount} 台</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>控制面引擎</span>
               <span className="font-mono-num text-[#111827]">Go + SQLite (WAL)</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] bg-white/55 px-3 py-2">
               <span>采集节拍</span>
               <span className="text-[#111827]">指标 2s · 三网异步 20s</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>历史数据保留</span>
               <span className="text-[#111827]">性能与三网 30 天 · 站点 14 天</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] bg-white/55 px-3 py-2">
               <span>外部站点巡检</span>
               <span className="text-[#111827]">每 2 分钟自动探测</span>
             </div>
-            <div className="flex items-center justify-between py-2.5">
+            <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>告警巡检频率</span>
               <span className="text-[#111827]">每 30 秒判定一次</span>
             </div>

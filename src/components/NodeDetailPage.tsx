@@ -140,7 +140,7 @@ export function NodeDetailPage({
     <div className="space-y-5 lg:space-y-6">
       {/* Section 1: Host Identity + Full-Width Live Telemetry & Monthly Traffic Quota */}
       <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
-        <div className="apple-divider flex flex-wrap items-start justify-between gap-4 border-b pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-[22px] leading-none" aria-hidden="true">
@@ -265,7 +265,7 @@ export function NodeDetailPage({
               size={58}
               accent="teal"
             />
-            <div className="flex flex-col items-center justify-center text-center sm:items-start sm:border-l sm:border-[#1d1d1f]/[0.08] sm:pl-4 sm:text-left">
+            <div className="flex flex-col items-center justify-center rounded-[10px] bg-white/55 px-3 py-2 text-center sm:items-start sm:text-left">
               <div className="text-[12px] font-medium text-[#555a66]">实时吞吐</div>
               <div className="font-mono-num mt-1 text-[14px] font-semibold text-[#1d1d1f]">
                 ↓ {formatSpeed(node.netRxSpeed)}
@@ -481,11 +481,11 @@ export function NodeDetailPage({
               当前筛选条件下暂无线路拨测数据
             </div>
           ) : (
-            <div className="liquid-inset grid grid-cols-1 gap-x-6 divide-y divide-[#1d1d1f]/[0.07] rounded-[18px] px-4 sm:grid-cols-2 sm:divide-y-0">
+            <div className="liquid-inset grid grid-cols-1 gap-1.5 rounded-[12px] p-2 sm:grid-cols-2">
               {visibleProbes.map(({ probe: p, meta }) => (
                 <div
                   key={p.targetId}
-                  className="flex items-center justify-between gap-2 py-2.5 text-[12.5px] sm:border-b sm:border-[#1d1d1f]/[0.07] sm:[&:nth-last-child(-n+2)]:border-b-0"
+                  className="flex items-center justify-between gap-2 rounded-[8px] bg-white/65 px-3 py-2 text-[12.5px]"
                 >
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="truncate font-medium text-[#1d1d1f]">{p.name}</span>
@@ -517,7 +517,7 @@ export function NodeDetailPage({
           <h3 className="mb-3.5 text-[16px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             主机规格与资产台账
           </h3>
-          <div className="liquid-inset divide-y divide-[#1d1d1f]/[0.07] rounded-[18px] px-4 text-[12.5px]">
+          <div className="liquid-inset space-y-0.5 rounded-[12px] p-2 text-[12.5px] [&>div]:rounded-[8px] [&>div]:px-3 [&>div:nth-child(even)]:bg-white/55">
             <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
               <span className="text-[#4c515c]">处理器</span>
               <span className="text-right font-medium text-[#1d1d1f]">
@@ -622,18 +622,18 @@ export function NodeDetailPage({
             未检测到运行中的 Docker Socket 或当前主机无容器
           </div>
         ) : (
-          <div className="liquid-inset overflow-x-auto rounded-[18px]">
+          <div className="liquid-inset overflow-x-auto rounded-[12px] p-1.5">
             <table className="w-full text-left text-[12.5px]">
-              <thead className="border-b border-[#1d1d1f]/[0.08] text-[12px] text-[#4c515c]">
+              <thead className="bg-white/60 text-[12px] text-[#556070]">
                 <tr>
-                  <th className="px-4 py-3 font-medium">容器名称</th>
-                  <th className="px-4 py-3 font-medium">镜像</th>
-                  <th className="px-4 py-3 font-medium">状态</th>
-                  <th className="px-4 py-3 text-right font-medium">CPU</th>
-                  <th className="px-4 py-3 text-right font-medium">内存</th>
+                  <th className="rounded-l-[8px] px-4 py-2.5 font-medium">容器名称</th>
+                  <th className="px-4 py-2.5 font-medium">镜像</th>
+                  <th className="px-4 py-2.5 font-medium">状态</th>
+                  <th className="px-4 py-2.5 text-right font-medium">CPU</th>
+                  <th className="rounded-r-[8px] px-4 py-2.5 text-right font-medium">内存</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1d1d1f]/[0.06]">
+              <tbody className="[&>tr:nth-child(even)]:bg-white/45">
                 {node.containers.map((c) => (
                   <tr key={c.id} className="transition hover:bg-white/45">
                     <td className="whitespace-nowrap px-4 py-3 font-medium text-[#1d1d1f]">{c.name}</td>

@@ -101,15 +101,15 @@ export function Sidebar({
 
   const renderInner = (isCompact: boolean, isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
-      {/* Brand Row (h-14 aligns flush with right topbar) */}
+      {/* Brand Row (borderless, aligns seamlessly with workspace topbar) */}
       <div
-        className={`flex h-14 shrink-0 items-center border-b border-[#1d1d1f]/[0.08] ${
+        className={`flex h-14 shrink-0 items-center ${
           isCompact ? "justify-center px-2" : "justify-between gap-2 px-4"
         }`}
       >
         {!isCompact && (
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-[#0f172a]/[0.09] bg-white/95 shadow-[0_1px_2px_rgba(15,23,42,0.08),inset_0_1px_0_#ffffff]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/95 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
               <span
                 aria-hidden="true"
                 className="h-2.5 w-2.5 rounded-full"
@@ -236,7 +236,7 @@ export function Sidebar({
               )}
             </div>
           ) : (
-            <div className="mx-auto my-2 h-[0.5px] w-7 bg-[#1d1d1f]/[0.10]" aria-hidden="true" />
+            <div className="my-2" aria-hidden="true" />
           )}
 
           <div className="space-y-1">
@@ -313,8 +313,8 @@ export function Sidebar({
         </div>
       </div>
 
-      {/* Bottom Utility Footer */}
-      <div className="shrink-0 space-y-1 border-t border-[#1d1d1f]/[0.08] p-2.5">
+      {/* Bottom Utility Footer (borderless tonal spacing) */}
+      <div className="shrink-0 space-y-1 p-2.5 pt-3">
         <button
           type="button"
           aria-current={isSettingsActive ? "page" : undefined}

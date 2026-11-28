@@ -634,7 +634,7 @@ export function App() {
         <AmbientShader preset={shaderPreset} />
         <main className="liquid-glass relative z-10 w-full max-w-[388px] rounded-[20px] p-7 sm:p-8">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] border border-[#0f172a]/[0.09] bg-white text-[#0058c4] shadow-[0_2px_6px_rgba(15,23,42,0.08),inset_0_1px_0_#ffffff]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#007AFF]/[0.08] text-[#0058c4]">
               <Lock className="h-5 w-5" aria-hidden="true" />
             </div>
             <h1 className="mt-4 text-[20px] font-semibold tracking-[-0.025em] text-[#111827]">
@@ -754,8 +754,7 @@ export function App() {
                 <h1 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[18px]">
                   {TAB_TITLES[tab]}
                 </h1>
-                <div className="hidden items-center gap-2 text-[12px] text-[#4c515c] md:flex">
-                  <span className="h-3.5 w-[0.5px] bg-[#1d1d1f]/15" aria-hidden="true" />
+                <div className="hidden items-center gap-2 pl-2 text-[12px] text-[#4c5565] md:flex">
                   <span className="apple-nums">
                     {onlineNodes} / {totalNodes} 在线
                   </span>
@@ -866,9 +865,9 @@ export function App() {
           <>
             {tab === "overview" && (
               <>
-                {/* Full-Width Precision Telemetry Ribbon with ui-moments RollingNumber */}
-                <section className="liquid-glass grid grid-cols-2 divide-y divide-[#0f172a]/[0.07] rounded-[16px] xl:grid-cols-4 xl:divide-x xl:divide-y-0">
-                  <div className="px-4 py-4 sm:px-5">
+                {/* Full-Width Borderless Tonal Telemetry Ribbon (zero cross-hair dividers) */}
+                <section className="liquid-glass grid grid-cols-2 gap-2 rounded-[18px] p-2 xl:grid-cols-4">
+                  <div className="rounded-[12px] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.024] sm:px-4">
                     <div className="whitespace-nowrap text-[12px] font-medium text-[#556070]">节点状态</div>
                     <div className="apple-nums mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
                       <RollingNumber
@@ -882,7 +881,7 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="border-l border-[#0f172a]/[0.07] px-4 py-4 sm:px-5 xl:border-l-0">
+                  <div className="rounded-[12px] bg-[#0f172a]/[0.022] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.036] sm:px-4">
                     <div className="whitespace-nowrap text-[12px] font-medium text-[#556070]">实时聚合带宽</div>
                     <div className="font-mono-num mt-2 text-[15px] font-semibold tracking-[-0.015em] text-[#111827]">
                       ↓ {formatSpeed(totalRxSpeed)}
@@ -892,7 +891,7 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="px-4 py-4 sm:px-5">
+                  <div className="rounded-[12px] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.024] sm:px-4">
                     <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#556070]">
                       <span className="whitespace-nowrap">边缘可用率</span>
                       <span
@@ -901,7 +900,7 @@ export function App() {
                         className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{
                           backgroundColor: edgeStatusColor,
-                          boxShadow: `0 0 0 3px ${edgeStatusColor}24, inset 0 1px 0 rgba(255,255,255,0.45)`,
+                          boxShadow: `0 0 0 3px ${edgeStatusColor}24`,
                         }}
                       />
                     </div>
@@ -921,14 +920,14 @@ export function App() {
                     </div>
                   </div>
 
-                  <div className="border-l border-[#0f172a]/[0.07] px-4 py-4 sm:px-5 xl:border-l-0">
+                  <div className="rounded-[12px] bg-[#0f172a]/[0.022] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.036] sm:px-4">
                     <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#556070]">
                       <span className="whitespace-nowrap">月度账单</span>
                       <button
                         type="button"
                         onClick={() => setCurrencyOverride(CURRENCY_CYCLE[displayCurrency])}
                         aria-label={`切换结算货币，当前 ${displayCurrency}`}
-                        className="liquid-btn inline-flex min-h-[26px] items-center rounded-[8px] px-2.5 font-mono-num text-[11px] font-semibold text-[#111827]"
+                        className="inline-flex min-h-[26px] items-center rounded-[8px] bg-white/90 px-2.5 font-mono-num text-[11px] font-semibold text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition hover:bg-white"
                         title="点击切换 CNY / USD / EUR"
                       >
                         {displayCurrency}
@@ -1059,21 +1058,21 @@ export function App() {
                     ))}
                   </div>
                 ) : (
-                  <div className="liquid-glass overflow-x-auto rounded-[16px] p-2">
+                  <div className="liquid-glass overflow-x-auto rounded-[16px] p-3">
                     <table className="w-full text-left text-[12.5px]">
-                      <thead className="border-b border-[#1d1d1f]/[0.08] text-[12px] text-[#4c515c]">
+                      <thead className="bg-[#0f172a]/[0.028] text-[12px] text-[#556070]">
                         <tr>
-                          <th className="px-4 py-3 font-medium">主机</th>
-                          <th className="px-4 py-3 font-medium">状态</th>
-                          <th className="px-4 py-3 text-right font-medium">CPU</th>
-                          <th className="px-4 py-3 text-right font-medium">内存</th>
-                          <th className="px-4 py-3 text-right font-medium">磁盘</th>
-                          <th className="px-4 py-3 text-right font-medium">下行 / 上行</th>
-                          <th className="px-4 py-3 text-right font-medium">月流量</th>
-                          <th className="px-4 py-3 text-right font-medium">运行</th>
+                          <th className="rounded-l-[10px] px-4 py-2.5 font-medium">主机</th>
+                          <th className="px-4 py-2.5 font-medium">状态</th>
+                          <th className="px-4 py-2.5 text-right font-medium">CPU</th>
+                          <th className="px-4 py-2.5 text-right font-medium">内存</th>
+                          <th className="px-4 py-2.5 text-right font-medium">磁盘</th>
+                          <th className="px-4 py-2.5 text-right font-medium">下行 / 上行</th>
+                          <th className="px-4 py-2.5 text-right font-medium">月流量</th>
+                          <th className="rounded-r-[10px] px-4 py-2.5 text-right font-medium">运行</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#1d1d1f]/[0.06]">
+                      <tbody>
                         {filteredNodes.map((n) => {
                           const memPct = n.memTotal > 0 ? (n.memUsed / n.memTotal) * 100 : 0;
                           const diskPct = n.diskTotal > 0 ? (n.diskUsed / n.diskTotal) * 100 : 0;
@@ -1093,7 +1092,7 @@ export function App() {
                             <tr
                               key={n.id}
                               onClick={() => openNodePage(n.id)}
-                              className="cursor-pointer transition hover:bg-white/50"
+                              className="cursor-pointer transition even:bg-[#0f172a]/[0.018] hover:bg-[#007AFF]/[0.045]"
                             >
                               <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#1d1d1f]">
                                 <span aria-hidden="true">{n.flag} </span>
