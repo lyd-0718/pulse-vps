@@ -690,7 +690,12 @@ func (srv *Server) routes() http.Handler {
 		}
 		if _, err := fs.Stat(srv.webFS, cleanPath); err == nil {
 			if strings.HasPrefix(cleanPath, "assets/") {
+				// Hashed bundles never change in place.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				// index.html and other un-hashed files must be revalidated on every load,
+				// otherwise browsers keep an old shell pointing at stale bundles after a deploy.
+				w.Header().Set("Cache-Control", "no-cache")
 			}
 			fileServer.ServeHTTP(w, r)
 			return
@@ -701,6 +706,7 @@ func (srv *Server) routes() http.Handler {
 			http.Error(w, "Frontend assets missing", http.StatusInternalServerError)
 			return
 		}
+		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(indexBytes)
 	})
