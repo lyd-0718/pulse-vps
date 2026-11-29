@@ -1,5 +1,5 @@
 {
-  "name": "pulse-vps-monitor",
+  "name": "prism-vps-console",
   "version": "1.1.0",
   "private": true,
   "type": "module",

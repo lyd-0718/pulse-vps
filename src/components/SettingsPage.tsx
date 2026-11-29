@@ -1,20 +1,6 @@
 import { useEffect, useState } from "react";
-import { Bell, Eye, EyeOff, KeyRound, Lock, Send } from "lucide-react";
-import type { AlertChannel, AlertConfig, CurrencyCode, PublicAccessMode, SettingsDto } from "../../shared/types";
-import { InkSwitch } from "./ui-moments/InkSwitch";
-import { LeafSegmentedControl } from "./ui-moments/LeafSegmentedControl";
-
-const DEFAULT_ALERTS: AlertConfig = {
-  enabled: false,
-  channel: "telegram",
-  webhookUrl: "",
-  telegramToken: "",
-  telegramChatId: "",
-  trafficWarnPct: 85,
-  expireWarnDays: 7,
-  notifyOffline: true,
-  notifyEdgeDown: true,
-};
+import { Eye, EyeOff, KeyRound, Lock } from "lucide-react";
+import type { CurrencyCode, PublicAccessMode, SettingsDto } from "../../shared/types";
 
 interface SettingsPageProps {
   settings: SettingsDto;
@@ -22,7 +8,6 @@ interface SettingsPageProps {
   authenticated: boolean;
   wsConnected: boolean;
   onSave: (payload: Partial<SettingsDto>) => Promise<void>;
-  onTestAlert: (alerts: AlertConfig) => Promise<void>;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   onOpenLogin: () => void;
 }
@@ -33,7 +18,6 @@ export function SettingsPage({
   authenticated,
   wsConnected,
   onSave,
-  onTestAlert,
   onChangePassword,
   onOpenLogin,
 }: SettingsPageProps) {
@@ -41,10 +25,9 @@ export function SettingsPage({
   const [siteDomain, setSiteDomain] = useState(settings.siteDomain);
   const [publicAccess, setPublicAccess] = useState<PublicAccessMode>(settings.publicAccess);
   const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>(settings.displayCurrency);
-  const [alerts, setAlerts] = useState<AlertConfig>(settings.alerts ?? DEFAULT_ALERTS);
   const [busy, setBusy] = useState(false);
-  const [testingAlert, setTestingAlert] = useState(false);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
 
   const [currentPwd, setCurrentPwd] = useState("");
   const [newPwd, setNewPwd] = useState("");
@@ -59,38 +42,26 @@ export function SettingsPage({
     setSiteDomain(settings.siteDomain);
     setPublicAccess(settings.publicAccess);
     setDisplayCurrency(settings.displayCurrency);
-    if (settings.alerts) setAlerts(settings.alerts);
   }, [settings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authenticated) return;
     setError("");
+    setSaved(false);
     setBusy(true);
     try {
       await onSave({
-        siteTitle: siteTitle.trim() || "PulseVPS",
+        siteTitle: siteTitle.trim() || "Prism",
         siteDomain: siteDomain.trim(),
         publicAccess,
         displayCurrency,
-        alerts,
       });
+      setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存偏好设置失败，请重试");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const handleTest = async () => {
-    setError("");
-    setTestingAlert(true);
-    try {
-      await onTestAlert(alerts);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "测试告警发送失败");
-    } finally {
-      setTestingAlert(false);
     }
   };
 
@@ -132,7 +103,7 @@ export function SettingsPage({
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      {/* Left 7 Cols: Site Settings & Alert Rules */}
+      {/* Left 7 Cols: Site Settings */}
       <form onSubmit={handleSubmit} className="space-y-5 xl:col-span-7">
         <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -200,156 +171,26 @@ export function SettingsPage({
               </select>
             </label>
           </div>
-        </section>
 
-        {/* Active Alert Push Settings */}
-        <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Bell className="h-4.5 w-4.5 text-[#0058c4]" aria-hidden="true" />
-              <div>
-                <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#111827]">
-                  主动告警推送
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#4c515c]">
-                  后台每 30 秒巡检一次：主机失联/恢复、流量超限、手动续费到期与外部站点异常
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {!authenticated ? (
-            <div className="liquid-inset mt-4 rounded-[16px] p-4 text-[12.5px] text-[#555a66]">
-              登录管理员账号后可配置 Telegram Bot、飞书机器人或自定义 Webhook 告警通知。
-            </div>
-          ) : (
-            <div className="mt-4 space-y-4 text-[12.5px]">
-              <div className="liquid-inset rounded-[16px] p-3.5">
-                <InkSwitch
-                  checked={alerts.enabled}
-                  onChange={(v) => setAlerts((a) => ({ ...a, enabled: v }))}
-                  label="启用主动告警通知"
-                  description="带状态去重：同一异常只提醒一次，恢复在线时自动补发恢复通知"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-[#4c515c]">通知渠道</span>
-                <LeafSegmentedControl
-                  size="sm"
-                  ariaLabel="选择通知渠道"
-                  value={alerts.channel}
-                  onChange={(ch: AlertChannel) => setAlerts((a) => ({ ...a, channel: ch }))}
-                  options={[
-                    { id: "telegram", label: "Telegram" },
-                    { id: "feishu", label: "飞书机器人" },
-                    { id: "webhook", label: "Webhook" },
-                  ]}
-                />
-              </div>
-
-              {alerts.channel === "telegram" ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-[#4c515c]">Bot Token</span>
-                    <input
-                      type="password"
-                      value={alerts.telegramToken}
-                      onChange={(e) => setAlerts((a) => ({ ...a, telegramToken: e.target.value }))}
-                      placeholder="123456:ABC-DEF..."
-                      className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[13px]"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-[#4c515c]">Chat ID</span>
-                    <input
-                      value={alerts.telegramChatId}
-                      onChange={(e) => setAlerts((a) => ({ ...a, telegramChatId: e.target.value }))}
-                      placeholder="例如 123456789"
-                      className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[13px]"
-                    />
-                  </label>
-                </div>
-              ) : (
-                <label className="block">
-                  <span className="text-[#4c515c]">
-                    {alerts.channel === "feishu" ? "飞书自定义机器人 Webhook URL" : "Webhook URL (JSON POST)"}
-                  </span>
-                  <input
-                    value={alerts.webhookUrl}
-                    onChange={(e) => setAlerts((a) => ({ ...a, webhookUrl: e.target.value }))}
-                    placeholder={
-                      alerts.channel === "feishu"
-                        ? "https://open.feishu.cn/open-apis/bot/v2/hook/..."
-                        : "https://example.com/webhook"
-                    }
-                    className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[13px]"
-                  />
-                </label>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-[#4c515c]">月流量预警阈值 (%)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={alerts.trafficWarnPct}
-                    onChange={(e) => setAlerts((a) => ({ ...a, trafficWarnPct: Number(e.target.value) || 0 }))}
-                    className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[13px]"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-[#4c515c]">手动续费提前提醒 (天)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={90}
-                    value={alerts.expireWarnDays}
-                    onChange={(e) => setAlerts((a) => ({ ...a, expireWarnDays: Number(e.target.value) || 0 }))}
-                    className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[13px]"
-                  />
-                </label>
-              </div>
-
-              <div className="liquid-inset space-y-3 rounded-[12px] p-3.5">
-                <InkSwitch
-                  checked={alerts.notifyOffline}
-                  onChange={(v) => setAlerts((a) => ({ ...a, notifyOffline: v }))}
-                  label="主机离线 / 恢复上线通知"
-                />
-                <InkSwitch
-                  checked={alerts.notifyEdgeDown}
-                  onChange={(v) => setAlerts((a) => ({ ...a, notifyEdgeDown: v }))}
-                  label="外部站点不可用通知"
-                />
-              </div>
-
+          {authenticated && (
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
               {error && (
-                <div role="alert" className="rounded-[12px] bg-[#FF3B30]/10 px-3 py-2 text-[12.5px] font-medium text-[#c41e14]">
+                <div role="alert" className="mr-auto rounded-[10px] bg-[#dc2626]/10 px-3 py-2 text-[12.5px] font-medium text-[#b91c1c]">
                   {error}
                 </div>
               )}
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={testingAlert}
-                  onClick={handleTest}
-                  className="liquid-btn inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium text-[#0058c4] disabled:opacity-60"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {testingAlert ? "发送中..." : "发送测试通知"}
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="liquid-btn-primary min-h-[38px] rounded-full px-5 text-[13px] font-medium disabled:opacity-60"
-                >
-                  {busy ? "保存中..." : "保存全部设置"}
-                </button>
-              </div>
+              {!error && saved && (
+                <div role="status" className="mr-auto text-[12.5px] font-medium text-[#156230]">
+                  设置已保存
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={busy}
+                className="liquid-btn-primary min-h-[38px] rounded-full px-5 text-[13px] font-medium disabled:opacity-60"
+              >
+                {busy ? "保存中..." : "保存设置"}
+              </button>
             </div>
           )}
         </section>
@@ -396,10 +237,6 @@ export function SettingsPage({
             <div className="flex items-center justify-between rounded-[8px] bg-white/55 px-3 py-2">
               <span>外部站点巡检</span>
               <span className="text-[#111827]">每 2 分钟自动探测</span>
-            </div>
-            <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
-              <span>告警巡检频率</span>
-              <span className="text-[#111827]">每 30 秒判定一次</span>
             </div>
           </div>
         </section>

@@ -1,4 +1,4 @@
-# PulseVPS — 自托管单二进制 VPS 监控面板
+# Prism — 自托管单二进制 VPS 监控面板
 
 给个人的 3～10 台 VPS 做的轻量实时监控台：一台独立小机器跑控制面（Go 单文件，内嵌前端 + SQLite + WebSocket 推送 + 告警），每台被监控的 VPS 跑一个纯 Go 采集端。监控面与被监控机完全隔离，任何一台机器挂掉都能在面板上第一时间看到。
 
@@ -9,7 +9,6 @@
 - 主机总览：在线状态、CPU / 内存 / 硬盘、实时上下行、本月流量配额与重置日、到期倒计时、厂商续费直达链接
 - 主机详情：实时指标、30 天历史曲线（CPU / 内存 / 带宽 / 三网延迟）、全国七大区 × 三网拨测矩阵、规格与账单台账、Docker 容器
 - 网络拨测：Agent 侧 TCPing（电信 / 联通 / 移动 + 海外基准），主控端每 2 分钟对外部站点做 HTTP 可用性探测
-- 告警：Telegram / 飞书 / Webhook，覆盖主机离线与恢复、流量阈值、手动续费到期、外部站点异常
 - 资产账单：价格、周期、货币换算、自动续费标记、月度与年度成本汇总
 - 全站私密，管理员密码以 PBKDF2-SHA256 加盐存库，可在网页端直接修改
 
@@ -73,7 +72,7 @@ pnpm build:agent    # 产出 dist-agent/vps-agent-linux-{amd64,arm64}、darwin-a
 
    ```ini
    [Unit]
-   Description=PulseVPS Self-Hosted Control Plane Server
+   Description=Prism Self-Hosted Control Plane Server
    After=network-online.target
    Wants=network-online.target
 

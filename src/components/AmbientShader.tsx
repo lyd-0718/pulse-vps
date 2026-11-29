@@ -21,6 +21,8 @@ varying vec2 v_uv;
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform vec2 u_mouse;
+uniform vec3 u_base;
+uniform vec3 u_col[6];
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -57,21 +59,22 @@ void main() {
   vec2 c5 = vec2(0.52 + 0.14 * sin(t * 0.52 + 0.9), 0.56 + 0.10 * cos(t * 0.58 + 2.1)) + parallax * 0.4;
   vec2 c6 = vec2(0.50 + 0.16 * cos(t * 0.47 + 4.2), 0.06 + 0.08 * sin(t * 0.61 + 3.3)) - parallax * 0.3;
 
-  float w0 = 0.62;
-  float w1 = gauss(pos, c1, vec2(0.80, 0.78)) * 1.10;
-  float w2 = gauss(pos, c2, vec2(0.82, 0.76)) * 1.02;
-  float w3 = gauss(pos, c3, vec2(0.84, 0.80)) * 1.06;
-  float w4 = gauss(pos, c4, vec2(0.80, 0.82)) * 1.00;
-  float w5 = gauss(pos, c5, vec2(0.90, 0.86)) * 0.70;
-  float w6 = gauss(pos, c6, vec2(0.88, 0.70)) * 0.78;
+  // Base weight kept low so the hues keep their identity instead of averaging to grey.
+  float w0 = 0.40;
+  float w1 = gauss(pos, c1, vec2(0.74, 0.72)) * 1.15;
+  float w2 = gauss(pos, c2, vec2(0.76, 0.70)) * 1.08;
+  float w3 = gauss(pos, c3, vec2(0.78, 0.74)) * 1.12;
+  float w4 = gauss(pos, c4, vec2(0.74, 0.76)) * 1.05;
+  float w5 = gauss(pos, c5, vec2(0.86, 0.82)) * 0.70;
+  float w6 = gauss(pos, c6, vec2(0.84, 0.66)) * 0.85;
 
-  vec3 colBase = vec3(0.958, 0.961, 0.972); // 云白底
-  vec3 col1    = vec3(0.812, 0.886, 0.992); // 晴空蓝
-  vec3 col2    = vec3(0.898, 0.862, 0.992); // 淡丁香
-  vec3 col3    = vec3(0.992, 0.886, 0.858); // 杏桃
-  vec3 col4    = vec3(0.838, 0.948, 0.936); // 薄荷
-  vec3 col5    = vec3(0.992, 0.980, 0.952); // 香槟白
-  vec3 col6    = vec3(0.990, 0.886, 0.914); // 樱花粉
+  vec3 colBase = u_base;
+  vec3 col1 = u_col[0];
+  vec3 col2 = u_col[1];
+  vec3 col3 = u_col[2];
+  vec3 col4 = u_col[3];
+  vec3 col5 = u_col[4];
+  vec3 col6 = u_col[5];
 
   vec3 linSum =
     toLinear(colBase) * w0 +
@@ -93,6 +96,77 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }
 `;
+
+type RGB = [number, number, number];
+interface Palette { base: RGB; cols: [RGB, RGB, RGB, RGB, RGB, RGB] }
+
+/**
+ * Diffused-gradient palettes. Each keeps real light/dark variation (so the frosted panels have
+ * something to refract) without leaning on the lilac/pink pastel cliché.
+ * Preview any of them on the live site with ?bg=<name>; DEFAULT_PALETTE is what everyone sees.
+ */
+export const PALETTES: Record<string, Palette> = {
+  // 晨雾：浅天蓝 × 薄荷 × 象牙 × 浅沙，冷中带暖
+  haze: {
+    base: [0.94, 0.95, 0.96],
+    cols: [
+      [0.72, 0.83, 0.95],
+      [0.8, 0.92, 0.88],
+      [0.97, 0.94, 0.88],
+      [0.9, 0.85, 0.77],
+      [0.98, 0.98, 0.985],
+      [0.8, 0.85, 0.92],
+    ],
+  },
+  // 海盐：水蓝 × 浅青 × 一点沙色
+  sea: {
+    base: [0.92, 0.95, 0.96],
+    cols: [
+      [0.66, 0.85, 0.94],
+      [0.72, 0.91, 0.89],
+      [0.95, 0.91, 0.83],
+      [0.7, 0.82, 0.95],
+      [0.96, 0.985, 0.985],
+      [0.78, 0.91, 0.93],
+    ],
+  },
+  // 暖沙：杏 × 奶油 × 淡金 × 鼠尾草
+  dune: {
+    base: [0.955, 0.94, 0.92],
+    cols: [
+      [0.97, 0.84, 0.73],
+      [0.985, 0.93, 0.85],
+      [0.95, 0.88, 0.72],
+      [0.83, 0.89, 0.81],
+      [0.99, 0.975, 0.94],
+      [0.93, 0.8, 0.73],
+    ],
+  },
+  // 石墨：冷灰为主，一点暖光
+  graphite: {
+    base: [0.92, 0.93, 0.945],
+    cols: [
+      [0.8, 0.84, 0.9],
+      [0.88, 0.9, 0.94],
+      [0.95, 0.93, 0.89],
+      [0.78, 0.82, 0.88],
+      [0.965, 0.97, 0.98],
+      [0.86, 0.89, 0.93],
+    ],
+  },
+};
+
+export const DEFAULT_PALETTE = "haze";
+
+function pickPalette(): Palette {
+  try {
+    const key = new URLSearchParams(window.location.search).get("bg");
+    if (key && PALETTES[key]) return PALETTES[key];
+  } catch {
+    // ignore
+  }
+  return PALETTES[DEFAULT_PALETTE];
+}
 
 function compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
   const shader = gl.createShader(type);
@@ -142,6 +216,9 @@ export function AmbientShader() {
     const uTime = gl.getUniformLocation(prog, "u_time");
     const uRes = gl.getUniformLocation(prog, "u_resolution");
     const uMouse = gl.getUniformLocation(prog, "u_mouse");
+    const palette = pickPalette();
+    gl.uniform3f(gl.getUniformLocation(prog, "u_base"), ...palette.base);
+    gl.uniform3fv(gl.getUniformLocation(prog, "u_col[0]"), new Float32Array(palette.cols.flat()));
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduceMotion = motionQuery.matches;

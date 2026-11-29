@@ -40,13 +40,13 @@
 
   /* CSS twin of the WebGL diffused gradient: shows while the canvas boots or when WebGL is unavailable */
   html {
-    background-color: #f2f3f7;
+    background-color: #eff2f5;
     background-image:
-      radial-gradient(70% 60% at 12% 10%, rgba(207, 226, 253, 0.9), transparent 72%),
-      radial-gradient(64% 56% at 88% 14%, rgba(229, 220, 253, 0.85), transparent 72%),
-      radial-gradient(64% 60% at 86% 88%, rgba(253, 226, 219, 0.85), transparent 72%),
-      radial-gradient(60% 56% at 12% 86%, rgba(214, 242, 239, 0.85), transparent 72%),
-      radial-gradient(70% 50% at 50% 100%, rgba(253, 226, 233, 0.7), transparent 72%);
+      radial-gradient(70% 60% at 12% 10%, rgba(184, 212, 242, 0.95), transparent 72%),
+      radial-gradient(64% 56% at 88% 14%, rgba(204, 235, 224, 0.9), transparent 72%),
+      radial-gradient(64% 60% at 86% 88%, rgba(247, 240, 224, 0.9), transparent 72%),
+      radial-gradient(60% 56% at 12% 86%, rgba(230, 217, 196, 0.9), transparent 72%),
+      radial-gradient(70% 50% at 50% 100%, rgba(204, 217, 235, 0.8), transparent 72%);
     background-attachment: fixed;
   }
 
@@ -87,15 +87,15 @@
     isolation: isolate;
     background: linear-gradient(
       180deg,
-      rgba(255, 255, 255, 0.60) 0%,
-      rgba(255, 255, 255, 0.50) 100%
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.32) 100%
     );
-    backdrop-filter: blur(28px) saturate(160%);
-    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    backdrop-filter: blur(32px) saturate(170%);
+    -webkit-backdrop-filter: blur(32px) saturate(170%);
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.03),
-      0 12px 32px -16px rgba(15, 23, 42, 0.12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.72);
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 36px -16px rgba(15, 23, 42, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
   }
 
   .liquid-glass-interactive {
@@ -110,13 +110,13 @@
       transform: translateY(-2px);
       background: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.80) 0%,
-        rgba(255, 255, 255, 0.70) 100%
+        rgba(255, 255, 255, 0.58) 0%,
+        rgba(255, 255, 255, 0.48) 100%
       );
       box-shadow:
-        0 2px 6px rgba(15, 23, 42, 0.04),
-        0 20px 40px -16px rgba(15, 23, 42, 0.16),
-        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        0 2px 6px rgba(15, 23, 42, 0.05),
+        0 22px 44px -16px rgba(15, 23, 42, 0.20),
+        inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
   }
 
@@ -136,11 +136,39 @@
     background: rgba(15, 23, 42, 0.045);
   }
 
+  /* Selected-state lens (Liquid Glass): a translucent slab that refracts the track beneath it,
+     lit by a specular rim along the top-left and a fainter one bottom-right, lifted by a soft shadow.
+     Shared by the sidebar's active item, segmented filters, the view toggle and the selected host row. */
   .liquid-segment-thumb {
-    background: #ffffff;
+    /* Mostly clear: the material is the refraction and the rim, not a white fill */
+    /* Almost no body at all: the centre is clear glass, the presence is the luminous rim */
+    background: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    backdrop-filter: blur(1px) saturate(170%);
+    -webkit-backdrop-filter: blur(1px) saturate(170%);
+    /* Chrome: add the edge-lensing displacement in front of the blur */
+    backdrop-filter: url(#liquid-lens) blur(0.6px) saturate(170%);
     box-shadow:
-      0 1px 3px rgba(15, 23, 42, 0.07),
-      0 4px 10px -4px rgba(15, 23, 42, 0.08);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.78),
+      inset 0 0 7px 1px rgba(255, 255, 255, 0.46),
+      inset 2px 2px 0 -1px rgba(255, 255, 255, 1),
+      inset -1.5px -1.5px 0 -1px rgba(255, 255, 255, 0.72),
+      0 0 0 0.5px rgba(15, 23, 42, 0.09),
+      0 1px 2px rgba(15, 23, 42, 0.06),
+      0 12px 24px -12px rgba(15, 23, 42, 0.34);
+    transform-origin: center;
+    will-change: transform;
+  }
+
+  /* Liquid Glass body used by the brand mark: same recipe, clipped to the prism by the component */
+  .liquid-lens-body {
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
+    -webkit-backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
+    backdrop-filter: url(#liquid-lens) blur(1px) saturate(180%) brightness(1.06);
   }
 
   /* Borderless Soft Tonal Band */
@@ -165,7 +193,8 @@
 
   /* Borderless Floating Menu Popover */
   .liquid-popover {
-    background: rgba(255, 255, 255, 0.94);
+    /* Menus must stay legible over busy cards: near-opaque, unlike the translucent panels */
+    background: rgba(255, 255, 255, 0.97);
     backdrop-filter: blur(32px) saturate(160%);
     -webkit-backdrop-filter: blur(32px) saturate(160%);
     box-shadow:
@@ -293,29 +322,29 @@
     transform: scaleY(1.18);
   }
 
-  /* Seamless Borderless Tonal Sidebar & Topbar — uniform translucent veil letting the diffused gradient flow continuously */
-  .liquid-sidebar {
+  /* Floating Navigation Rail — a detached rounded glass slab; the header has no bar at all, so no inner corner exists */
+  .liquid-rail {
     isolation: isolate;
-    background: rgba(255, 255, 255, 0.44);
-    backdrop-filter: blur(28px) saturate(145%);
-    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.50) 0%,
+      rgba(255, 255, 255, 0.40) 100%
+    );
+    backdrop-filter: blur(32px) saturate(170%);
+    -webkit-backdrop-filter: blur(32px) saturate(170%);
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 36px -16px rgba(15, 23, 42, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
   }
 
-  .liquid-topbar {
-    isolation: isolate;
-    background: rgba(255, 255, 255, 0.44);
-    backdrop-filter: blur(24px) saturate(145%);
-    -webkit-backdrop-filter: blur(24px) saturate(145%);
+  /* Scrolled content dissolves under the transparent header instead of being sliced by a hard edge */
+  .scroll-fade-top {
+    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
   }
 
   /* ---------- ui-moments inspired micro-interaction controls (MIT) ---------- */
-
-  /* Leaf Segmented Control thumb */
-  .um-leaf-thumb {
-    transition:
-      transform 260ms var(--um-spring),
-      width 240ms var(--um-ease);
-  }
 
   /* Copy Morph Button */
   .um-copy {
@@ -609,7 +638,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .um-leaf-thumb,
   .um-copy,
   .um-copy-icon svg,
   .um-swap > *,

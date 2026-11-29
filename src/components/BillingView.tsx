@@ -69,7 +69,7 @@ export function BillingView({
   const statementText = useMemo(
     () =>
       [
-        `PulseVPS 月度账单 (${cycleMonth} · ${displayCurrency} · 按参考汇率折算)`,
+        `Prism 月度账单 (${cycleMonth} · ${displayCurrency} · 按参考汇率折算)`,
         "--------------------------------",
         ...shares.map(
           (s) =>

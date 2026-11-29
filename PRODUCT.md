@@ -22,11 +22,11 @@ Provide a single, customizable personal monitoring console for a handful of VPS 
 
 ## Positioning
 
-Unlike monitoring stacks that live on one of the monitored hosts (and go dark with it) or heavy multi-tenant SaaS tools, PulseVPS runs as one statically compiled Go binary (embedded React frontend, SQLite in WAL mode, WebSocket push, alert engine, server-side HTTP prober) on a dedicated small VPS that monitors nothing but the fleet, paired with a single-binary pure-Go push agent (`CGO_ENABLED=0`) on each host. That gives architectural isolation, no per-request quotas, and full code-level customization.
+Unlike monitoring stacks that live on one of the monitored hosts (and go dark with it) or heavy multi-tenant SaaS tools, Prism runs as one statically compiled Go binary (embedded React frontend, SQLite in WAL mode, WebSocket push, alert engine, server-side HTTP prober) on a dedicated small VPS that monitors nothing but the fleet, paired with a single-binary pure-Go push agent (`CGO_ENABLED=0`) on each host. That gives architectural isolation, no per-request quotas, and full code-level customization.
 
 ## Operating Context
 
-- **Hosting & isolation:** The control plane runs on a dedicated 1 vCPU / 1 GB Debian VPS behind Caddy (automatic HTTPS) on custom domain `vps.ydiws.xyz` (Cloudflare DNS, DNS-only / grey cloud). The same host also runs unrelated services of the owner's; PulseVPS must never touch their ports, Caddy sites, or DNS records.
+- **Hosting & isolation:** The control plane runs on a dedicated 1 vCPU / 1 GB Debian VPS behind Caddy (automatic HTTPS) on custom domain `vps.ydiws.xyz` (Cloudflare DNS, DNS-only / grey cloud). The same host also runs unrelated services of the owner's; Prism must never touch their ports, Caddy sites, or DNS records.
 - **Runtime:** Live data only. Agents push every 2 seconds, the server fans out over WebSocket, the frontend falls back to HTTP polling when the socket drops. There is no demo mode.
 - **Agent lifecycle:** Each VPS runs `pulse-vps-agent` (Linux `amd64`/`arm64`) installed via `/install.sh` with a per-node bearer token (stored SHA-256 hashed in SQLite), pushing host metrics, Docker stats via `/var/run/docker.sock`, and TCPing/HTTP probe results (23 lines: seven China regions × three carriers plus two overseas anycast baselines) on an interval.
 - **Admin access:** One owner password, stored as a PBKDF2-SHA256 salted hash in SQLite and changeable from the Settings page; changing it rotates the session signing secret and invalidates older logins. Admin actions: add/edit/delete nodes, rotate tokens, manage probe targets, edit site settings and alert channels.
@@ -38,7 +38,7 @@ Unlike monitoring stacks that live on one of the monitored hosts (and go dark wi
 - **Monthly traffic quota accounting:** Reboot-safe cycle byte tracking per node on the primary public interface, configurable monthly GB limit, reset day 1–31, 1000/1024 base, Rx/Tx/max accounting mode, and one-click calibration against the provider's panel.
 - **Docker container monitoring:** Per-node container inventory, status, CPU percentage, and memory usage/limit.
 - **Dual-perspective probing:** VPS-side TCPing/HTTP latency and loss across three carriers and seven regions reported by agents (with per-minute carrier averages kept in history), plus server-side external HTTP availability probes every 2 minutes.
-- **Alerts:** Telegram, Feishu, or generic webhook push for host offline/recovery, traffic threshold, manual-renewal expiry, and external site failure, evaluated every 30 seconds with state de-duplication.
+- **Alerts (server-side only):** The Go control plane still carries a Telegram / Feishu / webhook alert engine, but the owner removed its settings panel from the UI on 2026-11-29 as not useful; do not re-add alert configuration to the console unless asked.
 - **Asset & billing ledger:** Provider, region, specs, price, currency conversion (`CNY` / `USD` / `EUR`), billing cycle normalization, auto-renew status, direct renewal/console link, notes, and expiry countdown.
 
 ### Hard Constraints
@@ -47,13 +47,13 @@ Unlike monitoring stacks that live on one of the monitored hosts (and go dark wi
 - **Deployment gate:** Production rollouts (binary swap and service restart) happen only with the owner's go-ahead; the previous binary is kept for rollback.
 
 ### Open / Undecided Product Facts
-- **Final brand name:** Currently using `PulseVPS`; not locked if the owner later decides to rename it.
+- **Brand name:** `Prism` (棱镜), chosen 2026-11-29 to replace the working name PulseVPS; the mark is a gradient glass prism splitting one white beam into the three carrier colours. Binary and service names (`pulse-vps-server`, `pulse-vps-agent`) and the GitHub repo keep the old slug on purpose.
 - **Latency-based alerting:** Alerts cover availability, traffic, and expiry; alerting on three-carrier latency or loss thresholds is not built and remains undecided.
 - **Remote control actions:** Whether to keep the console strictly read-only or add remote container/host actions later is undecided.
 
 ## Brand Commitments
 
-- **Working name & domain:** `PulseVPS` (`vps.ydiws.xyz`), Chinese primary UI copy (`zh-CN`).
+- **Working name & domain:** `Prism` (`vps.ydiws.xyz`), Chinese primary UI copy (`zh-CN`).
 - **Owner-pinned interface constraints (binding):** Light-mode Apple Liquid Glass visual direction (no dark mode); left-sidebar admin-console layout; host detail and settings as full pages, not drawers; no 1px borders or divider lines, depth comes from tonal layering only; one soft diffused multi-hue gradient background with no visible color boundaries and no user-facing theme picker; no high-frequency stripe backgrounds behind glass panels.
 
 ## Evidence on Hand

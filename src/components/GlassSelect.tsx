@@ -103,7 +103,7 @@ export function GlassSelect({
         aria-controls={open ? listboxId : undefined}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={handleTriggerKeyDown}
-        className={`liquid-btn inline-flex min-h-[42px] items-center justify-between gap-2 rounded-full pl-3.5 pr-3 text-[13.5px] font-medium text-[#1d1d1f] transition sm:min-h-[36px] sm:text-[12.5px] ${
+        className={`liquid-segment-track inline-flex min-h-[42px] items-center justify-between gap-2 rounded-full pl-3.5 pr-3 text-[13.5px] font-medium text-[#1d1d1f] transition hover:bg-[#0f172a]/[0.07] sm:min-h-[36px] sm:text-[12.5px] ${
           open ? "bg-white/95 shadow-[0_0_0_1px_rgba(0,88,196,0.35),0_6px_18px_-6px_rgba(15,23,42,0.16)]" : ""
         }`}
       >

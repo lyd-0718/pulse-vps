@@ -59,7 +59,7 @@ func (s *Store) migrate() error {
 			value TEXT NOT NULL
 		)`,
 		`INSERT OR IGNORE INTO settings (key, value) VALUES
-			('site_title', 'PulseVPS'),
+			('site_title', 'Prism'),
 			('site_domain', 'vps.ydiws.xyz'),
 			('public_access', 'masked'),
 			('display_currency', 'CNY'),
@@ -291,7 +291,7 @@ func (s *Store) ReadSettings(includeSecrets bool) (SettingsDto, error) {
 		return def
 	}
 	dto := SettingsDto{
-		SiteTitle:       get("site_title", "PulseVPS"),
+		SiteTitle:       get("site_title", "Prism"),
 		SiteDomain:      get("site_domain", "vps.ydiws.xyz"),
 		PublicAccess:    get("public_access", "private"),
 		DisplayCurrency: get("display_currency", "CNY"),

@@ -12,7 +12,6 @@ import {
   Search,
 } from "lucide-react";
 import type {
-  AlertConfig,
   BootstrapResponse,
   CurrencyCode,
   NodeDto,
@@ -35,6 +34,7 @@ import {
 } from "./lib/format";
 import { ConfirmDialog, type ConfirmDialogState } from "./components/AccessibleModal";
 import { AmbientShader } from "./components/AmbientShader";
+import { BrandMark } from "./components/BrandMark";
 import { BillingView } from "./components/BillingView";
 import { ContainersView } from "./components/ContainersView";
 import { GlassSelect } from "./components/GlassSelect";
@@ -336,7 +336,7 @@ export function App() {
 
   const activeData: BootstrapResponse = liveData ?? {
     settings: {
-      siteTitle: "PulseVPS",
+      siteTitle: "Prism",
       siteDomain: "vps.ydiws.xyz",
       publicAccess: "masked",
       displayCurrency: "CNY",
@@ -347,6 +347,10 @@ export function App() {
     probeTargets: [],
     edgeProbeHistory: {},
   };
+
+  useEffect(() => {
+    document.title = activeData.settings.siteTitle || "Prism";
+  }, [activeData.settings.siteTitle]);
 
   const displayCurrency = currencyOverride ?? activeData.settings.displayCurrency;
   const selectedNode = activeData.nodes.find((n) => n.id === selectedNodeId) ?? null;
@@ -568,16 +572,6 @@ export function App() {
     }
   };
 
-  const handleTestAlert = async (alerts: AlertConfig) => {
-    try {
-      await api.sendTestAlert(alerts);
-      showToast("测试告警已发送，请查收消息");
-    } catch (err) {
-      handleAdminError(err, "测试告警发送失败");
-      throw err;
-    }
-  };
-
   const handleChangePassword = async (currentPassword: string, newPassword: string) => {
     try {
       await api.changeAdminPassword(currentPassword, newPassword);
@@ -626,11 +620,9 @@ export function App() {
         <AmbientShader />
         <main className="liquid-glass relative z-10 w-full max-w-[388px] rounded-[20px] p-7 sm:p-8">
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#007AFF]/[0.08] text-[#0058c4]">
-              <Lock className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <BrandMark size={52} />
             <h1 className="mt-4 text-[20px] font-semibold tracking-[-0.025em] text-[#111827]">
-              {activeData.settings.siteTitle || "PulseVPS"}
+              {activeData.settings.siteTitle || "Prism"}
             </h1>
             <p className="mt-1 text-[13px] text-[#4c5565]">
               私密监控控制台 · 请输入管理员密码继续
@@ -713,8 +705,8 @@ export function App() {
 
       {/* Right Full-Width Locked Workspace Column */}
       <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Pinned Console Topbar (h-14 aligns flush with sidebar brand header, never drifts on scroll) */}
-        <header className="liquid-topbar z-20 flex h-14 shrink-0 items-center justify-between gap-3 px-4 sm:px-6 lg:px-7">
+        {/* Transparent workspace header: title sits straight on the canvas, no bar to meet the rail */}
+        <header className="z-20 flex h-[72px] shrink-0 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -737,13 +729,13 @@ export function App() {
                 </button>
                 <span aria-hidden="true" className="text-[#9ca3af]">/</span>
                 <span aria-hidden="true" className="text-[16px] leading-none">{selectedNode.flag || "🌐"}</span>
-                <h1 className="truncate text-[16px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[17px]">
+                <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[19px]">
                   {selectedNode.name}
                 </h1>
               </div>
             ) : (
               <>
-                <h1 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[18px]">
+                <h1 className="truncate text-[19px] font-semibold tracking-[-0.025em] text-[#1d1d1f] sm:text-[20px]">
                   {TAB_TITLES[tab]}
                 </h1>
                 <div className="hidden items-center gap-2 pl-2 text-[12px] text-[#4c5565] md:flex">
@@ -811,7 +803,7 @@ export function App() {
         {/* The ONLY Scrollable Pane (sidebar & topbar remain 100% locked!) */}
         <main
           ref={mainScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 py-5 sm:px-6 lg:space-y-6 lg:px-7 lg:py-6"
+          className="scroll-fade-top min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:space-y-6 lg:px-7 lg:pt-5 lg:pb-7"
         >
         {liveError && (
           <div
@@ -857,90 +849,67 @@ export function App() {
           <>
             {tab === "overview" && (
               <>
-                {/* Full-Width Borderless Tonal Telemetry Ribbon (zero cross-hair dividers) */}
-                <section className="liquid-glass grid grid-cols-2 gap-2 rounded-[18px] p-2 xl:grid-cols-4">
-                  <div className="rounded-[12px] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.024] sm:px-4">
-                    <div className="whitespace-nowrap text-[12px] font-medium text-[#556070]">节点状态</div>
-                    <div className="apple-nums mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
-                      <RollingNumber
-                        value={String(onlineNodes)}
-                        className="text-[26px] font-semibold tracking-[-0.03em] text-[#111827] sm:text-[28px]"
-                      />
-                      <span className="text-[13.5px] font-medium text-[#556070]">/ {totalNodes} 在线</span>
+                {/* Compact command bar: a one-line fleet status strip on top, the filter controls below, one glass object */}
+                {/* z-20 lifts this panel's stacking context above the cards so the region dropdown paints over them */}
+                <section className="liquid-glass relative z-20 rounded-[16px] px-3.5 pt-3 pb-3 sm:px-4" aria-label="舰队状态与筛选">
+                  <div className="flex flex-wrap items-center gap-x-7 gap-y-1.5 px-0.5 pb-3 text-[12.5px]">
+                    <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+                      <span className="font-medium text-[#556070]">节点</span>
+                      <span className="apple-nums text-[14px] font-semibold text-[#111827]">
+                        <RollingNumber value={String(onlineNodes)} /> / {totalNodes} 在线
+                      </span>
+                      {totalNodes > 0 && !allOnline && (
+                        <span className="font-medium text-[#c41e14]">{totalNodes - onlineNodes} 台离线</span>
+                      )}
                     </div>
-                    <div className={`mt-1 text-[12px] ${!allOnline && totalNodes > 0 ? "font-medium text-[#c41e14]" : "text-[#556070]"}`}>
-                      {totalNodes === 0 ? "暂无节点" : allOnline ? "全部心跳正常" : `${totalNodes - onlineNodes} 台离线`}
-                    </div>
-                  </div>
 
-                  <div className="rounded-[12px] bg-[#0f172a]/[0.022] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.036] sm:px-4">
-                    <div className="whitespace-nowrap text-[12px] font-medium text-[#556070]">实时聚合带宽</div>
-                    <div className="font-mono-num mt-2 text-[15px] font-semibold tracking-[-0.015em] text-[#111827]">
-                      ↓ {formatSpeed(totalRxSpeed)}
+                    <div className="flex items-baseline gap-2 whitespace-nowrap">
+                      <span className="font-medium text-[#556070]">带宽</span>
+                      <span className="font-mono-num text-[13.5px] font-semibold text-[#0058c4]">↓ {formatSpeed(totalRxSpeed)}</span>
+                      <span className="font-mono-num text-[13.5px] font-semibold text-[#156230]">↑ {formatSpeed(totalTxSpeed)}</span>
                     </div>
-                    <div className="font-mono-num mt-1 text-[13px] font-medium text-[#4c5565]">
-                      ↑ {formatSpeed(totalTxSpeed)}
-                    </div>
-                  </div>
 
-                  <div className="rounded-[12px] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.024] sm:px-4">
-                    <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#556070]">
-                      <span className="whitespace-nowrap">边缘可用率</span>
+                    <div className="flex items-baseline gap-1.5 whitespace-nowrap" title={edgeStatusLabel}>
                       <span
-                        title={edgeStatusLabel}
-                        aria-label={edgeStatusLabel}
-                        className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: edgeStatusColor,
-                          boxShadow: `0 0 0 3px ${edgeStatusColor}24`,
-                        }}
+                        aria-hidden="true"
+                        className="inline-block h-2 w-2 self-center rounded-full"
+                        style={{ backgroundColor: edgeStatusColor, boxShadow: `0 0 0 3px ${edgeStatusColor}24` }}
                       />
-                    </div>
-                    <div className="apple-nums mt-1.5 flex flex-wrap items-baseline gap-x-2">
-                      <RollingNumber
-                        value={`${edgeOkPct}%`}
-                        className="text-[26px] font-semibold tracking-[-0.03em] text-[#111827] sm:text-[28px]"
-                      />
+                      <span className="font-medium text-[#556070]">边缘</span>
+                      <span className="apple-nums text-[14px] font-semibold text-[#111827]">
+                        <RollingNumber value={`${edgeOkPct}%`} />
+                      </span>
                       {avgNodeLatency !== null && (
-                        <span className="text-[12px] font-medium text-[#4c5565]">
+                        <span className="text-[#4c5565]">
                           均延 <RollingNumber value={`${avgNodeLatency}`} /> ms
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 text-[12px] text-[#556070]">
-                      {edgeTargets.length} 站点 · {activeData.probeTargets.length - edgeTargets.length} 节点拨测
-                    </div>
-                  </div>
 
-                  <div className="rounded-[12px] bg-[#0f172a]/[0.022] px-3.5 py-3 transition hover:bg-[#0f172a]/[0.036] sm:px-4">
-                    <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[#556070]">
-                      <span className="whitespace-nowrap">月度账单</span>
+                    <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+                      <span className="font-medium text-[#556070]">本月</span>
+                      <span className="apple-nums text-[14px] font-semibold text-[#111827]">
+                        <RollingNumber value={formatCurrency(monthlyCost, displayCurrency)} />
+                      </span>
                       <button
                         type="button"
                         onClick={() => setCurrencyOverride(CURRENCY_CYCLE[displayCurrency])}
                         aria-label={`切换结算货币，当前 ${displayCurrency}`}
-                        className="inline-flex min-h-[26px] items-center rounded-[8px] bg-white/90 px-2.5 font-mono-num text-[11px] font-semibold text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition hover:bg-white"
                         title="点击切换 CNY / USD / EUR"
+                        className="inline-flex h-5 items-center self-center rounded-[6px] bg-[#0f172a]/[0.06] px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] transition hover:bg-[#0f172a]/[0.10]"
                       >
                         {displayCurrency}
                       </button>
-                    </div>
-                    <div className="apple-nums mt-1.5 flex items-baseline gap-1">
-                      <RollingNumber
-                        value={formatCurrency(monthlyCost, displayCurrency)}
-                        className="text-[26px] font-semibold tracking-[-0.03em] text-[#111827] sm:text-[28px]"
-                      />
-                    </div>
-                    <div className="mt-1 truncate text-[12px] text-[#556070]">
-                      {soonestExpiry
-                        ? `最近到期 ${soonestExpiry.name} (${soonestExpiry.days <= 0 ? "已到期" : `${soonestExpiry.days}天`})`
-                        : "暂未配置到期日"}
+                      {soonestExpiry && (
+                        <span className={`truncate ${soonestExpiry.days <= 10 ? "font-medium text-[#9a4500]" : "text-[#4c5565]"}`}>
+                          {soonestExpiry.name} {soonestExpiry.days <= 0 ? "已到期" : `${soonestExpiry.days} 天后到期`}
+                        </span>
+                      )}
                     </div>
                   </div>
-                </section>
 
-                {/* Quiet Toolbar with LeafSegmentedControl */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  {/* Filters: same-height tonal insets; on phones the view toggle sits on the filter row, not floating between rows */}
+                  <div className="flex flex-wrap items-end justify-between gap-2.5 sm:items-center">
                   <div className="flex flex-1 flex-wrap items-center gap-2">
                     <div className="relative w-full sm:w-auto">
                       <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#555a66]" />
@@ -951,7 +920,7 @@ export function App() {
                         onChange={(e) => setSearch(e.target.value)}
                         aria-label="搜索主机、地区或 IP"
                         placeholder="搜索主机、地区或 IP"
-                        className="liquid-input min-h-[40px] w-full rounded-full py-1.5 pr-4 pl-9 text-[15px] sm:min-h-[34px] sm:w-64 sm:text-[13px]"
+                        className="liquid-input min-h-[42px] w-full rounded-full py-1.5 pr-4 pl-9 text-[15px] sm:min-h-[36px] sm:w-64 sm:text-[13px]"
                       />
                     </div>
 
@@ -1001,7 +970,8 @@ export function App() {
                       <List className="h-4 w-4" />
                     </button>
                   </div>
-                </div>
+                  </div>
+                </section>
 
                 {filteredNodes.length === 0 ? (
                   <div className="liquid-glass rounded-[16px] p-10 text-center">
@@ -1173,7 +1143,6 @@ export function App() {
                 authenticated={isAuthenticatedLive}
                 wsConnected={wsConnected}
                 onSave={handleSaveSettings}
-                onTestAlert={handleTestAlert}
                 onChangePassword={handleChangePassword}
                 onOpenLogin={() => setLoginOpen(true)}
               />

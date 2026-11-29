@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   Activity,
   Box,
@@ -7,13 +7,28 @@ import {
   Lock,
   LogOut,
   PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Settings,
   X,
 } from "lucide-react";
 import type { NodeDto } from "../../shared/types";
 import { daysUntil } from "../lib/format";
+import { BrandMark } from "./BrandMark";
+import { useLiquidSlide } from "../lib/liquidSlide";
+
+/** Sliding Liquid Glass lens behind the active navigation item (rows are 40px tall on a 44px pitch). */
+function NavLens({ index }: { index: number }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  useLiquidSlide(ref, { x: 0, y: index * 44 });
+  return (
+    <span
+      ref={ref}
+      aria-hidden="true"
+      className="liquid-segment-thumb pointer-events-none absolute right-0 left-0 h-[40px] rounded-[12px]"
+      style={{ transform: `translateY(${index * 44}px)`, transformOrigin: "center" }}
+    />
+  );
+}
 
 export type TabId = "overview" | "probes" | "containers" | "billing" | "settings";
 
@@ -101,29 +116,44 @@ export function Sidebar({
 
   const renderInner = (isCompact: boolean, isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
-      {/* Brand Row (borderless, aligns seamlessly with workspace topbar) */}
+      {/* Brand Row (vertically aligned with the transparent workspace header outside the rail) */}
       <div
-        className={`flex h-14 shrink-0 items-center ${
+        className={`flex h-[60px] shrink-0 items-center ${
           isCompact ? "justify-center px-2" : "justify-between gap-2 px-4"
         }`}
       >
-        {!isCompact && (
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/95 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 rounded-full"
-                style={{
-                  backgroundColor: fleetDotColor,
-                  boxShadow: `0 0 0 3px ${fleetDotColor}24, inset 0 1px 0 rgba(255,255,255,0.5)`,
-                }}
-              />
-            </div>
+        {isCompact ? (
+          /* Collapsed rail: the mark itself is the expand control, with the fleet status as a corner badge */
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="展开侧边栏"
+            title={`${siteTitle} · 展开侧边栏`}
+            className="relative flex h-10 w-10 items-center justify-center rounded-[12px] transition hover:bg-white/45"
+          >
+            <BrandMark size={30} />
+            <span
+              aria-hidden="true"
+              className="absolute right-1 bottom-1 h-2 w-2 rounded-full"
+              style={{ backgroundColor: fleetDotColor }}
+            />
+          </button>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Mark sits straight on the glass; no tile behind it */}
+            <BrandMark size={34} className="shrink-0" />
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-[14.5px] font-semibold tracking-[-0.02em] text-[#111827]">
+              <div className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#111827]">
                 {siteTitle}
               </div>
-              <div className="truncate font-mono-num text-[11px] text-[#556070]">{siteDomain}</div>
+              <div className="flex min-w-0 items-center gap-1.5 font-mono-num text-[11px] text-[#556070]">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: fleetDotColor }}
+                />
+                <span className="truncate">{siteDomain}</span>
+              </div>
             </div>
           </div>
         )}
@@ -138,15 +168,17 @@ export function Sidebar({
             <X className="h-4 w-4" />
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            aria-label={isCompact ? "展开侧边栏" : "折叠侧边栏"}
-            title={isCompact ? "展开侧边栏" : "折叠侧边栏"}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4c515c] transition hover:bg-white/75 hover:text-[#1d1d1f]"
-          >
-            {isCompact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-          </button>
+          !isCompact && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              aria-label="折叠侧边栏"
+              title="折叠侧边栏"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4c515c] transition hover:bg-white/75 hover:text-[#1d1d1f]"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )
         )}
       </div>
 
@@ -158,13 +190,7 @@ export function Sidebar({
             <div className="mb-1.5 px-2.5 text-[11.5px] font-medium text-[#555a66]">控制台</div>
           )}
           <div className="relative flex flex-col gap-1">
-            {activeNavIndex >= 0 && (
-              <span
-                aria-hidden="true"
-                className="liquid-segment-thumb um-leaf-thumb pointer-events-none absolute right-0 left-0 h-[40px] rounded-[12px]"
-                style={{ transform: `translateY(${activeNavIndex * 44}px)` }}
-              />
-            )}
+            {activeNavIndex >= 0 && <NavLens index={activeNavIndex} />}
             {NAV_DEFS.map((item) => {
               const Icon = item.icon;
               const active = selectedNodeId === null && tab === item.id;
@@ -382,14 +408,15 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Persistent Collapsible Sidebar (locked inside h-dvh app shell) */}
-      <aside
-        aria-label="后台导航侧边栏"
-        className={`liquid-sidebar z-30 hidden h-full shrink-0 flex-col overflow-hidden transition-[width] duration-200 ease-out lg:flex ${
-          collapsed ? "w-[72px]" : "w-[248px]"
-        }`}
-      >
-        {renderInner(collapsed, false)}
+      {/* Desktop: floating glass rail with breathing room on three sides, so it never forms a corner with the header */}
+      <aside aria-label="后台导航侧边栏" className="z-30 hidden h-full shrink-0 py-3 pl-3 lg:flex">
+        <div
+          className={`liquid-rail flex h-full flex-col overflow-hidden rounded-[22px] transition-[width] duration-200 ease-out ${
+            collapsed ? "w-[72px]" : "w-[248px]"
+          }`}
+        >
+          {renderInner(collapsed, false)}
+        </div>
       </aside>
 
       {/* Mobile & Tablet Slide-over Drawer Sidebar */}
@@ -403,7 +430,7 @@ export function Sidebar({
             aria-modal="true"
             aria-label="移动端导航侧边栏"
             onClick={(e) => e.stopPropagation()}
-            className="liquid-sidebar flex h-full w-[268px] max-w-[82vw] flex-col shadow-2xl"
+            className="liquid-rail m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px] shadow-2xl"
           >
             {renderInner(false, true)}
           </aside>

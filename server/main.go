@@ -568,7 +568,7 @@ func (srv *Server) routes() http.Handler {
 		if body.SiteTitle != nil {
 			v := strings.TrimSpace(*body.SiteTitle)
 			if v == "" {
-				v = "PulseVPS"
+				v = "Prism"
 			}
 			updates["site_title"] = v
 		}

@@ -1,5 +1,4 @@
 import type {
-  AlertConfig,
   BootstrapResponse,
   HistoryPoint,
   NodeDto,
@@ -153,13 +152,6 @@ export function runProbesNow(): Promise<{ ok: boolean; checked: number }> {
 
 export function updateSettings(payload: Partial<SettingsDto>): Promise<{ settings: SettingsDto }> {
   return request("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
-}
-
-export function sendTestAlert(alerts?: AlertConfig): Promise<{ ok: boolean }> {
-  return request("/api/alerts/test", {
-    method: "POST",
-    body: JSON.stringify(alerts ? { alerts } : {}),
-  });
 }
 
 export function buildWebSocketUrl(): string {

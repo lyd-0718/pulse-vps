@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="tint" x1="12" y1="12" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#86BBEF" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#A9DCCF" stop-opacity="0.86"/>
+      <stop offset="1" stop-color="#E8D3B5" stop-opacity="0.9"/>
+    </linearGradient>
+    <radialGradient id="shade" cx="43" cy="49" r="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B3570" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#3B3570" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="29" cy="20" r="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="14" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.75"/>
+    </linearGradient>
+  </defs>
+  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#tint)"/>
+  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#shade)"/>
+  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#glow)"/>
+  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" stroke="url(#rim)" stroke-width="1.6"/>
+</svg>
