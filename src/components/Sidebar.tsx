@@ -129,7 +129,7 @@ export function Sidebar({
             onClick={onToggleCollapse}
             aria-label="展开侧边栏"
             title={`${siteTitle} · 展开侧边栏`}
-            className="relative flex h-10 w-10 items-center justify-center rounded-[12px] transition hover:bg-white/45"
+            className="relative flex h-10 w-10 items-center justify-center rounded-[12px] transition hover:bg-white/30"
           >
             <BrandMark size={30} />
             <span
@@ -143,10 +143,10 @@ export function Sidebar({
             {/* Mark sits straight on the glass; no tile behind it */}
             <BrandMark size={34} className="shrink-0" />
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-[15px] font-semibold tracking-[-0.02em] text-[#111827]">
+              <div className="truncate text-[15.5px] font-semibold tracking-[-0.02em] text-[#111827]">
                 {siteTitle}
               </div>
-              <div className="flex min-w-0 items-center gap-1.5 font-mono-num text-[11px] text-[#556070]">
+              <div className="ink-3 flex min-w-0 items-center gap-1.5 font-mono-num text-[11px]">
                 <span
                   aria-hidden="true"
                   className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -163,7 +163,7 @@ export function Sidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="关闭侧边栏"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#4c515c] transition hover:bg-white/70 hover:text-[#1d1d1f]"
+            className="ink-3 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-white/35 hover:text-[#111827]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -174,7 +174,7 @@ export function Sidebar({
               onClick={onToggleCollapse}
               aria-label="折叠侧边栏"
               title="折叠侧边栏"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4c515c] transition hover:bg-white/75 hover:text-[#1d1d1f]"
+              className="ink-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:bg-white/35 hover:text-[#111827]"
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>
@@ -183,12 +183,9 @@ export function Sidebar({
       </div>
 
       {/* Scrollable Navigation + Live Fleet List */}
-      <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-        {/* Primary Navigation with spring-sliding active pill */}
+      <div className="flex-1 space-y-6 overflow-y-auto px-2.5 pt-2 pb-4">
+        {/* Primary navigation: four destinations need no group label; the glass lens marks the current one */}
         <nav aria-label="主导航">
-          {!isCompact && (
-            <div className="mb-1.5 px-2.5 text-[11.5px] font-medium text-[#555a66]">控制台</div>
-          )}
           <div className="relative flex flex-col gap-1">
             {activeNavIndex >= 0 && <NavLens index={activeNavIndex} />}
             {NAV_DEFS.map((item) => {
@@ -205,31 +202,32 @@ export function Sidebar({
                     onChangeTab(item.id);
                     if (isMobileDrawer) onCloseMobile();
                   }}
-                  className={`relative z-10 flex h-[40px] w-full items-center rounded-[12px] text-[13px] transition-colors ${
-                    isCompact ? "justify-center px-0" : "justify-between gap-2.5 px-2.5"
+                  className={`relative z-10 flex h-[40px] w-full items-center rounded-[12px] text-[13.5px] transition-colors ${
+                    isCompact ? "justify-center px-0" : "justify-between gap-2.5 px-3"
                   } ${
                     active
-                      ? "font-semibold text-[#1d1d1f]"
-                      : "font-medium text-[#4c515c] hover:text-[#1d1d1f]"
+                      ? "font-semibold text-[#111827]"
+                      : "ink-2 font-medium hover:bg-white/25 hover:text-[#111827]"
                   }`}
                 >
-                  <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex min-w-0 items-center gap-3">
                     <Icon
-                      className={`h-[17px] w-[17px] shrink-0 transition-colors ${
-                        active ? "text-[#0058c4]" : "text-[#555a66]"
+                      className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+                        active ? "text-[#0058c4]" : "opacity-80"
                       }`}
+                      strokeWidth={1.9}
                       aria-hidden="true"
                     />
                     {!isCompact && <span className="truncate">{item.label}</span>}
                   </span>
                   {!isCompact && badge && (
                     <span
-                      className={`apple-nums shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      className={`apple-nums shrink-0 text-[11.5px] ${
                         badge.tone === "warn"
-                          ? "bg-[#FF9500]/15 font-semibold text-[#9a4500]"
+                          ? "rounded-full bg-[#FF9500]/20 px-2 py-0.5 font-semibold text-[#7a3600]"
                           : active
-                            ? "bg-[#007AFF]/[0.10] text-[#0058c4]"
-                            : "bg-[#1d1d1f]/[0.06] text-[#555a66]"
+                            ? "font-semibold text-[#0058c4]"
+                            : "ink-3 font-medium"
                       }`}
                     >
                       {badge.text}
@@ -244,8 +242,8 @@ export function Sidebar({
         {/* Quick-Jump Fleet List */}
         <div>
           {!isCompact ? (
-            <div className="mb-1.5 flex items-center justify-between px-2.5">
-              <span className="text-[11.5px] font-medium text-[#555a66]">在线主机</span>
+            <div className="mb-1 flex h-7 items-center justify-between pr-1 pl-3">
+              <span className="ink-3 text-[11.5px] font-semibold">主机</span>
               {authenticated && (
                 <button
                   type="button"
@@ -255,7 +253,7 @@ export function Sidebar({
                   }}
                   aria-label="添加新主机"
                   title="添加新主机"
-                  className="flex h-6 w-6 items-center justify-center rounded-md text-[#4c515c] transition hover:bg-white/75 hover:text-[#0058c4]"
+                  className="ink-3 flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-white/35 hover:text-[#0058c4]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -268,7 +266,7 @@ export function Sidebar({
           <div className="space-y-1">
             {nodes.length === 0 ? (
               !isCompact && (
-                <div className="px-2.5 py-2 text-[12px] text-[#555a66]">暂无接入节点</div>
+                <div className="ink-3 px-3 py-2 text-[12px]">暂无接入节点</div>
               )
             ) : (
               nodes.map((node) => {
@@ -286,45 +284,39 @@ export function Sidebar({
                       onSelectNode(node.id);
                       if (isMobileDrawer) onCloseMobile();
                     }}
-                    title={
-                      isCompact
-                        ? `${node.name} · ${node.online ? `CPU ${node.cpuUsage.toFixed(0)}%` : "离线"}`
-                        : undefined
-                    }
-                    className={`flex min-h-[36px] w-full items-center rounded-[11px] text-left text-[12.5px] transition ${
-                      isCompact ? "justify-center px-0" : "justify-between gap-2 px-2.5 py-1.5"
+                    title={`${node.name} · ${node.online ? `CPU ${node.cpuUsage.toFixed(0)}%` : "离线"}`}
+                    className={`flex min-h-[36px] w-full items-center rounded-[11px] text-left text-[13px] transition-colors ${
+                      isCompact ? "justify-center px-0" : "justify-between gap-2 px-3 py-1.5"
                     } ${
                       selected
-                        ? "liquid-segment-thumb font-semibold text-[#1d1d1f]"
-                        : "text-[#4c515c] hover:bg-white/55 hover:text-[#1d1d1f]"
+                        ? "liquid-segment-thumb font-semibold text-[#111827]"
+                        : "ink-2 hover:bg-white/25 hover:text-[#111827]"
                     }`}
                   >
                     {isCompact ? (
-                      <span className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-white/65 text-[13px]">
+                      <span className="relative flex h-7 w-7 items-center justify-center rounded-lg bg-[#0f172a]/[0.06] text-[13px]">
                         <span aria-hidden="true">{node.flag || "🌐"}</span>
                         <span
                           aria-hidden="true"
-                          className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-white"
+                          className="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full ring-2 ring-white/85"
                           style={{ backgroundColor: dotColor }}
                         />
                       </span>
                     ) : (
                       <>
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-2 w-2 shrink-0 rounded-full"
-                            style={{ backgroundColor: dotColor }}
-                          />
-                          <span className="truncate font-medium text-[#1d1d1f]">{node.name}</span>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center" aria-hidden="true">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: dotColor }} />
+                          </span>
+                          <span className="truncate font-medium">{node.name}</span>
                         </span>
                         <span
-                          className={`font-mono-num shrink-0 text-[11px] ${
+                          className={`apple-nums shrink-0 text-[11.5px] ${
                             !node.online
-                              ? "font-medium text-[#c41e14]"
+                              ? "font-semibold text-[#b3170e]"
                               : node.cpuUsage >= 85
-                                ? "font-semibold text-[#9a4500]"
-                                : "text-[#555a66]"
+                                ? "font-semibold text-[#7a3600]"
+                                : "ink-3 font-medium"
                           }`}
                         >
                           {node.online ? `${node.cpuUsage.toFixed(0)}%` : "离线"}
@@ -340,7 +332,7 @@ export function Sidebar({
       </div>
 
       {/* Bottom Utility Footer (borderless tonal spacing) */}
-      <div className="shrink-0 space-y-1 p-2.5 pt-3">
+      <div className="shrink-0 space-y-0.5 p-2.5 pt-2">
         <button
           type="button"
           aria-current={isSettingsActive ? "page" : undefined}
@@ -349,16 +341,17 @@ export function Sidebar({
             if (isMobileDrawer) onCloseMobile();
           }}
           title={isCompact ? "偏好设置与外观" : undefined}
-          className={`flex h-9 w-full items-center rounded-[11px] text-[12.5px] transition ${
-            isCompact ? "justify-center px-0" : "gap-2.5 px-2.5"
+          className={`flex h-[38px] w-full items-center rounded-[11px] text-[13px] transition-colors ${
+            isCompact ? "justify-center px-0" : "gap-3 px-3"
           } ${
             isSettingsActive
-              ? "liquid-segment-thumb font-semibold text-[#1d1d1f]"
-              : "font-medium text-[#4c515c] hover:bg-white/65 hover:text-[#1d1d1f]"
+              ? "liquid-segment-thumb font-semibold text-[#111827]"
+              : "ink-2 font-medium hover:bg-white/25 hover:text-[#111827]"
           }`}
         >
           <Settings
-            className={`h-4 w-4 shrink-0 ${isSettingsActive ? "text-[#0058c4]" : "text-[#555a66]"}`}
+            className={`h-[18px] w-[18px] shrink-0 ${isSettingsActive ? "text-[#0058c4]" : "opacity-80"}`}
+            strokeWidth={1.9}
             aria-hidden="true"
           />
           {!isCompact && <span>偏好设置</span>}
@@ -372,16 +365,16 @@ export function Sidebar({
               if (isMobileDrawer) onCloseMobile();
             }}
             title={isCompact ? "退出管理员登录" : undefined}
-            className={`flex h-9 w-full items-center rounded-[11px] text-[12.5px] font-medium text-[#4c515c] transition hover:bg-white/65 hover:text-[#1d1d1f] ${
-              isCompact ? "justify-center px-0" : "justify-between gap-2 px-2.5"
+            className={`ink-2 flex h-[38px] w-full items-center rounded-[11px] text-[13px] font-medium transition-colors hover:bg-white/25 hover:text-[#111827] ${
+              isCompact ? "justify-center px-0" : "justify-between gap-2 px-3"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <LogOut className="h-4 w-4 shrink-0 text-[#555a66]" aria-hidden="true" />
+            <span className="flex items-center gap-3">
+              <LogOut className="h-[18px] w-[18px] shrink-0 opacity-80" strokeWidth={1.9} aria-hidden="true" />
               {!isCompact && <span>退出登录</span>}
             </span>
             {!isCompact && (
-              <span className="rounded-full bg-[#34C759]/14 px-2 py-0.5 text-[10.5px] font-semibold text-[#156230]">
+              <span className="rounded-full bg-[#34C759]/20 px-2 py-0.5 text-[11px] font-semibold text-[#0f5226]">
                 管理员
               </span>
             )}
@@ -394,11 +387,11 @@ export function Sidebar({
               if (isMobileDrawer) onCloseMobile();
             }}
             title={isCompact ? "管理员登录" : undefined}
-            className={`flex h-9 w-full items-center rounded-[11px] text-[12.5px] font-semibold text-[#0058c4] transition hover:bg-[#007AFF]/[0.08] ${
-              isCompact ? "justify-center px-0" : "gap-2.5 px-2.5"
+            className={`flex h-[38px] w-full items-center rounded-[11px] text-[13px] font-semibold text-[#0058c4] transition-colors hover:bg-white/25 ${
+              isCompact ? "justify-center px-0" : "gap-3 px-3"
             }`}
           >
-            <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Lock className="h-[18px] w-[18px] shrink-0" strokeWidth={1.9} aria-hidden="true" />
             {!isCompact && <span>管理员登录</span>}
           </button>
         )}
@@ -419,10 +412,11 @@ export function Sidebar({
         </div>
       </aside>
 
-      {/* Mobile & Tablet Slide-over Drawer Sidebar */}
+      {/* Mobile and tablet drawer. The scrim carries no backdrop-filter: it would become the drawer's backdrop
+          root and leave the drawer's own blur with nothing behind it to blur. */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 flex bg-[#0f172a]/24 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 flex bg-[#0f172a]/28 lg:hidden"
           onClick={onCloseMobile}
         >
           <aside
@@ -430,7 +424,7 @@ export function Sidebar({
             aria-modal="true"
             aria-label="移动端导航侧边栏"
             onClick={(e) => e.stopPropagation()}
-            className="liquid-rail m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px] shadow-2xl"
+            className="liquid-rail liquid-rail-drawer m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px]"
           >
             {renderInner(false, true)}
           </aside>

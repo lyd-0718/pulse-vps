@@ -112,7 +112,7 @@ export function InkSwitch({
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
         <div className="text-[12.5px] font-medium text-[#1d1d1f]">{label}</div>
-        {description && <div className="mt-0.5 text-[11.5px] text-[#555a66]">{description}</div>}
+        {description && <div className="mt-0.5 text-[11.5px] text-[#434a59]">{description}</div>}
       </div>
       <button
         type="button"

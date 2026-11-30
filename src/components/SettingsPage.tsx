@@ -111,7 +111,7 @@ export function SettingsPage({
               <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#111827]">
                 控制台与访客权限
               </h2>
-              <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
+              <p className="mt-0.5 text-[12.5px] text-[#3d4350]">
                 配置站点标题、绑定域名、访客可见性与默认结算货币
               </p>
             </div>
@@ -128,7 +128,7 @@ export function SettingsPage({
 
           <div className="mt-4 grid grid-cols-1 gap-3.5 text-[12.5px] sm:grid-cols-2">
             <label className="block">
-              <span className="text-[#4c515c]">站点名称</span>
+              <span className="text-[#3d4350]">站点名称</span>
               <input
                 disabled={!authenticated}
                 value={siteTitle}
@@ -137,7 +137,7 @@ export function SettingsPage({
               />
             </label>
             <label className="block">
-              <span className="text-[#4c515c]">绑定域名</span>
+              <span className="text-[#3d4350]">绑定域名</span>
               <input
                 disabled={!authenticated}
                 value={siteDomain}
@@ -146,7 +146,7 @@ export function SettingsPage({
               />
             </label>
             <label className="block">
-              <span className="text-[#4c515c]">访客权限</span>
+              <span className="text-[#3d4350]">访客权限</span>
               <select
                 disabled={!authenticated}
                 value={publicAccess}
@@ -158,7 +158,7 @@ export function SettingsPage({
               </select>
             </label>
             <label className="block">
-              <span className="text-[#4c515c]">默认结算货币</span>
+              <span className="text-[#3d4350]">默认结算货币</span>
               <select
                 disabled={!authenticated}
                 value={displayCurrency}
@@ -202,11 +202,11 @@ export function SettingsPage({
           <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#111827]">
             自托管主控运行概览
           </h2>
-          <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
+          <p className="mt-0.5 text-[12.5px] text-[#3d4350]">
             独立 VPS 单二进制运行，零云端额度限制，与受监控主机完全物理隔离
           </p>
 
-          <div className="mt-4 liquid-inset space-y-0.5 rounded-[12px] p-2 text-[12.5px] text-[#4c5565]">
+          <div className="mt-4 liquid-inset space-y-0.5 rounded-[12px] p-2 text-[12.5px] text-[#3f4859]">
             <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>实时传输通道</span>
               <span className="inline-flex items-center gap-1.5 font-medium text-[#111827]">
@@ -250,7 +250,7 @@ export function SettingsPage({
                 <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#111827]">
                   管理员密码安全
                 </h2>
-                <p className="mt-0.5 text-[12px] text-[#4c515c]">
+                <p className="mt-0.5 text-[12px] text-[#3d4350]">
                   PBKDF2-SHA256 加盐存入 SQLite，改密后自动轮换会话密钥
                 </p>
               </div>
@@ -260,7 +260,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setShowPwd((v) => !v)}
                 aria-label={showPwd ? "隐藏密码明文" : "显示密码明文"}
-                className="liquid-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#4c5565]"
+                className="liquid-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#3f4859]"
               >
                 {showPwd ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
@@ -268,13 +268,13 @@ export function SettingsPage({
           </div>
 
           {!authenticated ? (
-            <div className="liquid-inset mt-4 rounded-[12px] p-4 text-[12.5px] text-[#556070]">
+            <div className="liquid-inset mt-4 rounded-[12px] p-4 text-[12.5px] text-[#414d61]">
               登录管理员账号后可直接在线修改登录密码。
             </div>
           ) : (
             <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3 text-[12.5px]">
               <label className="block">
-                <span className="text-[#4c515c]">当前密码</span>
+                <span className="text-[#3d4350]">当前密码</span>
                 <input
                   type={showPwd ? "text" : "password"}
                   autoComplete="current-password"
@@ -286,7 +286,7 @@ export function SettingsPage({
               </label>
 
               <label className="block">
-                <span className="text-[#4c515c]">新密码（至少 6 位）</span>
+                <span className="text-[#3d4350]">新密码（至少 6 位）</span>
                 <input
                   type={showPwd ? "text" : "password"}
                   autoComplete="new-password"
@@ -298,7 +298,7 @@ export function SettingsPage({
               </label>
 
               <label className="block">
-                <span className="text-[#4c515c]">确认新密码</span>
+                <span className="text-[#3d4350]">确认新密码</span>
                 <input
                   type={showPwd ? "text" : "password"}
                   autoComplete="new-password"

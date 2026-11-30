@@ -81,20 +81,20 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
       {/* Clean Activity Monitor Summary Bar (decorative dot matrix removed) */}
       <section className="liquid-glass grid grid-cols-2 gap-2 rounded-[16px] p-2 sm:grid-cols-4">
         <div className="px-5 py-4">
-          <div className="text-[12px] font-medium text-[#4c515c]">容器总数</div>
+          <div className="text-[12px] font-medium text-[#3d4350]">容器总数</div>
           <div className="apple-nums mt-1 text-[24px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             {rows.length}
           </div>
         </div>
         <div className="px-5 py-4">
-          <div className="text-[12px] font-medium text-[#4c515c]">运行中</div>
+          <div className="text-[12px] font-medium text-[#3d4350]">运行中</div>
           <div className="apple-nums mt-1 flex items-center gap-2 text-[24px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#34C759]" />
             {runningCount}
           </div>
         </div>
         <div className="px-5 py-4">
-          <div className="text-[12px] font-medium text-[#4c515c]">已停止 / 异常</div>
+          <div className="text-[12px] font-medium text-[#3d4350]">已停止 / 异常</div>
           <div className="apple-nums mt-1 flex items-center gap-2 text-[24px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             <span
               aria-hidden="true"
@@ -105,7 +105,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
           </div>
         </div>
         <div className="px-5 py-4">
-          <div className="text-[12px] font-medium text-[#4c515c]">容器内存总计</div>
+          <div className="text-[12px] font-medium text-[#3d4350]">容器内存总计</div>
           <div className="apple-nums mt-1 text-[24px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             {formatBytes(totalRam)}
           </div>
@@ -117,7 +117,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#555a66]" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#434a59]" />
               <input
                 type="text"
                 value={query}
@@ -153,7 +153,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
-            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#414d61]">
               <tr>
                 <th className="px-3 py-3 font-medium">
                   <button type="button" onClick={() => toggleSort("host")} className="inline-flex items-center gap-1 hover:text-[#1d1d1f]">
@@ -182,7 +182,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
             <tbody className="[&>tr:nth-child(even)]:bg-[#0f172a]/[0.018]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-10 text-center text-[#555a66]">
+                  <td colSpan={6} className="p-10 text-center text-[#434a59]">
                     <div>暂无匹配的 Docker 容器</div>
                     {hasFilters && (
                       <button
@@ -203,7 +203,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
                   const running = container.state === "running";
                   return (
                     <tr key={`${node.id}-${container.id}`} className="transition hover:bg-white/45">
-                      <td className="whitespace-nowrap px-3 py-3 text-[#4c515c]">
+                      <td className="whitespace-nowrap px-3 py-3 text-[#3d4350]">
                         <button
                           type="button"
                           onClick={() => onSelectNode(node.id)}
@@ -217,7 +217,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
                         {container.name}
                       </td>
                       <td
-                        className="max-w-[240px] truncate px-3 py-3 font-mono-num text-[12px] text-[#555a66]"
+                        className="max-w-[240px] truncate px-3 py-3 font-mono-num text-[12px] text-[#434a59]"
                         title={container.image}
                       >
                         {container.image}

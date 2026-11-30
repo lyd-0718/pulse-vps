@@ -7,8 +7,8 @@
 
     /* WCAG AA verified ink tokens on light Apple Liquid Glass surfaces */
     --apple-ink: #1d1d1f;
-    --apple-secondary: #4c515c;
-    --apple-tertiary: #555a66;
+    --apple-secondary: #3d4350;
+    --apple-tertiary: #434a59;
     --apple-blue: #007aff;
     --apple-blue-text: #0058c4;
     --apple-green: #34c759;
@@ -40,13 +40,13 @@
 
   /* CSS twin of the WebGL diffused gradient: shows while the canvas boots or when WebGL is unavailable */
   html {
-    background-color: #eff2f5;
+    background-color: #e3e8f0;
     background-image:
-      radial-gradient(70% 60% at 12% 10%, rgba(184, 212, 242, 0.95), transparent 72%),
-      radial-gradient(64% 56% at 88% 14%, rgba(204, 235, 224, 0.9), transparent 72%),
-      radial-gradient(64% 60% at 86% 88%, rgba(247, 240, 224, 0.9), transparent 72%),
-      radial-gradient(60% 56% at 12% 86%, rgba(230, 217, 196, 0.9), transparent 72%),
-      radial-gradient(70% 50% at 50% 100%, rgba(204, 217, 235, 0.8), transparent 72%);
+      radial-gradient(70% 60% at 12% 10%, rgba(66, 117, 189, 0.78), transparent 72%),
+      radial-gradient(64% 56% at 88% 14%, rgba(122, 163, 219, 0.8), transparent 72%),
+      radial-gradient(64% 60% at 86% 88%, rgba(255, 219, 143, 0.85), transparent 72%),
+      radial-gradient(60% 56% at 12% 86%, rgba(107, 153, 209, 0.8), transparent 72%),
+      radial-gradient(70% 50% at 50% 100%, rgba(252, 230, 184, 0.8), transparent 72%);
     background-attachment: fixed;
   }
 
@@ -75,48 +75,69 @@
   select:focus-visible,
   input:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid rgba(0, 88, 196, 0.55);
+    /* Keyboard focus ring in the palette's slate blue (>= 3:1 against the glass it sits on) */
+    outline: 2px solid rgba(36, 74, 148, 0.72);
     outline-offset: 2px;
   }
 }
 
 @layer components {
+  /* Order matters for every pair below: -webkit-backdrop-filter first, backdrop-filter last.
+     With the unprefixed line first, the production CSS minifier keeps only the prefixed one, which
+     Chrome ignores, and every panel silently loses its blur and saturation (dev builds are unaffected). */
   /* Translucent Frosted Panel — the diffused gradient shows through; elevation by soft cloud shadow + top highlight (zero hard borders) */
   .liquid-glass {
     position: relative;
     isolation: isolate;
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 36px -16px rgba(15, 23, 42, 0.16);
+  }
+
+  /* The frosted fill and its backdrop-filter live on a layer BEHIND the panel's content, not on the
+     panel itself. An element with backdrop-filter is a "backdrop root": anything glass nested inside
+     it (the selection lens, glass buttons) can then only sample that panel's own fill, which stacks
+     the white a second time and turns clear glass into a white pill. With the filter on a sibling
+     layer, nested glass sees the real page behind it. */
+  .liquid-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
     background: linear-gradient(
       180deg,
       rgba(255, 255, 255, 0.42) 0%,
       rgba(255, 255, 255, 0.32) 100%
     );
-    backdrop-filter: blur(32px) saturate(170%);
     -webkit-backdrop-filter: blur(32px) saturate(170%);
-    box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 14px 36px -16px rgba(15, 23, 42, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(32px) saturate(170%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    transition: background 220ms ease, box-shadow 220ms ease;
   }
 
   .liquid-glass-interactive {
     transition:
       transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 220ms ease,
-      background 220ms ease;
+      box-shadow 220ms ease;
   }
 
   @media (hover: hover) {
     .liquid-glass-interactive:hover {
       transform: translateY(-2px);
+      box-shadow:
+        0 2px 6px rgba(15, 23, 42, 0.05),
+        0 22px 44px -16px rgba(15, 23, 42, 0.20);
+    }
+
+    .liquid-glass-interactive:hover::before {
       background: linear-gradient(
         180deg,
         rgba(255, 255, 255, 0.58) 0%,
         rgba(255, 255, 255, 0.48) 100%
       );
-      box-shadow:
-        0 2px 6px rgba(15, 23, 42, 0.05),
-        0 22px 44px -16px rgba(15, 23, 42, 0.20),
-        inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
   }
 
@@ -124,8 +145,8 @@
   .liquid-capsule {
     isolation: isolate;
     background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
     box-shadow:
       0 2px 8px rgba(15, 23, 42, 0.05),
       0 12px 28px -10px rgba(15, 23, 42, 0.12);
@@ -136,29 +157,36 @@
     background: rgba(15, 23, 42, 0.045);
   }
 
-  /* Selected-state lens (Liquid Glass): a translucent slab that refracts the track beneath it,
-     lit by a specular rim along the top-left and a fainter one bottom-right, lifted by a soft shadow.
+  /* Selected-state lens (Liquid Glass): a clear slab, not a white pill. What you see through it is the
+     real surface behind it (the frosted panel, and any labels it passes over), lifted a touch in
+     brightness and colour the way glass gathers light, bent at the edges by the #liquid-lens
+     displacement, and outlined by a specular rim that is strongest top-left and bottom-right.
+     It depends on its glass parents keeping their fill on ::before (see .liquid-glass): nested inside
+     a backdrop root it would re-composite the parent's white and go opaque.
      Shared by the sidebar's active item, segmented filters, the view toggle and the selected host row. */
   .liquid-segment-thumb {
-    /* Mostly clear: the material is the refraction and the rim, not a white fill */
-    /* Almost no body at all: the centre is clear glass, the presence is the luminous rim */
+    /* Clear centre: what is inside the lens is the same surface as outside it. The slab is drawn by
+       its edges: a bright rim, light entering at the top inner edge, a faint shade at the bottom
+       inner edge (thickness), and the shadow it casts. */
     background: linear-gradient(
       155deg,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.04) 100%
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(255, 255, 255, 0) 100%
     );
-    backdrop-filter: blur(1px) saturate(170%);
-    -webkit-backdrop-filter: blur(1px) saturate(170%);
-    /* Chrome: add the edge-lensing displacement in front of the blur */
-    backdrop-filter: url(#liquid-lens) blur(0.6px) saturate(170%);
+    /* No blur: the lens is clear glass, and anything it does sit over must stay sharp */
+    -webkit-backdrop-filter: saturate(112%) brightness(1.02);
+    backdrop-filter: saturate(112%) brightness(1.02);
+    /* Chrome: add the edge-lensing displacement */
+    backdrop-filter: url(#liquid-lens) saturate(112%) brightness(1.02);
     box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.78),
-      inset 0 0 7px 1px rgba(255, 255, 255, 0.46),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.55),
       inset 2px 2px 0 -1px rgba(255, 255, 255, 1),
       inset -1.5px -1.5px 0 -1px rgba(255, 255, 255, 0.72),
-      0 0 0 0.5px rgba(15, 23, 42, 0.09),
+      inset 0 7px 9px -7px rgba(255, 255, 255, 0.6),
+      inset 0 -7px 10px -8px rgba(15, 23, 42, 0.14),
+      0 0 0 0.5px rgba(15, 23, 42, 0.1),
       0 1px 2px rgba(15, 23, 42, 0.06),
-      0 12px 24px -12px rgba(15, 23, 42, 0.34);
+      0 12px 24px -12px rgba(15, 23, 42, 0.38);
     transform-origin: center;
     will-change: transform;
   }
@@ -166,8 +194,8 @@
   /* Liquid Glass body used by the brand mark: same recipe, clipped to the prism by the component */
   .liquid-lens-body {
     background: rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
     -webkit-backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
+    backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
     backdrop-filter: url(#liquid-lens) blur(1px) saturate(180%) brightness(1.06);
   }
 
@@ -184,8 +212,8 @@
   /* Borderless Floating Sheet / Modal */
   .liquid-sheet {
     background: rgba(255, 255, 255, 0.90);
-    backdrop-filter: blur(40px) saturate(160%);
     -webkit-backdrop-filter: blur(40px) saturate(160%);
+    backdrop-filter: blur(40px) saturate(160%);
     box-shadow:
       0 6px 20px rgba(15, 23, 42, 0.06),
       0 28px 68px -16px rgba(15, 23, 42, 0.18);
@@ -195,8 +223,8 @@
   .liquid-popover {
     /* Menus must stay legible over busy cards: near-opaque, unlike the translucent panels */
     background: rgba(255, 255, 255, 0.97);
-    backdrop-filter: blur(32px) saturate(160%);
     -webkit-backdrop-filter: blur(32px) saturate(160%);
+    backdrop-filter: blur(32px) saturate(160%);
     box-shadow:
       0 4px 12px rgba(15, 23, 42, 0.06),
       0 18px 40px -12px rgba(15, 23, 42, 0.16);
@@ -210,7 +238,7 @@
   }
 
   .liquid-input::placeholder {
-    color: #6b7280;
+    color: #4a5263;
   }
 
   .liquid-input:focus {
@@ -236,67 +264,110 @@
     box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
   }
 
-  /* Borderless Tonal Button */
+  /* Glass capsule button: a small piece of the same frosted material as the panels, so an action
+     never reads as an opaque sticker on the glass page. Rim and top specular give it an edge. */
   .liquid-btn {
-    background: rgba(255, 255, 255, 0.86);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.52) 0%,
+      rgba(255, 255, 255, 0.34) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    backdrop-filter: blur(16px) saturate(170%);
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.045),
-      0 3px 8px -4px rgba(15, 23, 42, 0.07);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 0 0 0.5px rgba(15, 23, 42, 0.07),
+      0 1px 2px rgba(15, 23, 42, 0.05),
+      0 8px 18px -10px rgba(15, 23, 42, 0.3);
     color: var(--apple-ink);
-    transition: transform 120ms ease, background 150ms ease, box-shadow 150ms ease, color 150ms ease;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease, box-shadow 160ms ease, color 160ms ease;
   }
 
   .liquid-btn:hover:not(:disabled) {
-    background: #ffffff;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.54) 100%
+    );
     box-shadow:
-      0 2px 5px rgba(15, 23, 42, 0.06),
-      0 6px 14px -6px rgba(15, 23, 42, 0.10);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.62),
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 0 0 0.5px rgba(15, 23, 42, 0.08),
+      0 2px 4px rgba(15, 23, 42, 0.06),
+      0 12px 22px -10px rgba(15, 23, 42, 0.32);
   }
 
   .liquid-btn:active:not(:disabled) {
-    transform: translateY(0.5px) scale(0.985);
-    background: rgba(244, 246, 250, 0.96);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transform: scale(0.97);
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.4) 0%,
+      rgba(255, 255, 255, 0.28) 100%
+    );
   }
 
-  /* Apple System Blue Primary Button */
+  /* Primary action: the same capsule in tinted glass. The tint is the backdrop's own slate blue,
+     one step deeper, not a system accent blue: a saturated royal blue read as a foreign object on
+     the dusk palette. Deep enough for white text (>= 4.5:1 at the label), slightly see-through. */
   .liquid-btn-primary {
-    background: linear-gradient(180deg, #1b7ef0 0%, #0062d1 100%);
+    background: linear-gradient(
+      180deg,
+      rgba(70, 104, 170, 0.84) 0%,
+      rgba(44, 74, 136, 0.92) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
     box-shadow:
-      0 2px 4px rgba(0, 72, 168, 0.18),
-      0 8px 18px -6px rgba(0, 98, 209, 0.42);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 0.5px rgba(22, 38, 78, 0.3),
+      0 1px 2px rgba(15, 23, 42, 0.1),
+      0 8px 18px -10px rgba(20, 36, 78, 0.6);
     color: #ffffff;
-    transition: transform 120ms ease, filter 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, opacity 160ms ease, box-shadow 160ms ease;
   }
 
   .liquid-btn-primary:hover:not(:disabled) {
-    filter: brightness(1.05);
+    filter: brightness(1.08);
     box-shadow:
-      0 3px 6px rgba(0, 72, 168, 0.22),
-      0 10px 22px -6px rgba(0, 98, 209, 0.48);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.26),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      0 0 0 0.5px rgba(22, 38, 78, 0.32),
+      0 2px 4px rgba(15, 23, 42, 0.12),
+      0 12px 22px -10px rgba(20, 36, 78, 0.62);
   }
 
   .liquid-btn-primary:active:not(:disabled) {
-    transform: translateY(0.5px) scale(0.985);
-    filter: brightness(0.97);
+    transform: scale(0.97);
+    filter: brightness(0.95);
   }
 
-  /* Danger Primary Button for Destructive Confirmations */
+  /* Destructive confirmation: tinted glass in red, same construction as the primary */
   .liquid-btn-danger {
-    background: linear-gradient(180deg, #e02d2d 0%, #c01c1c 100%);
+    background: linear-gradient(
+      180deg,
+      rgba(214, 40, 40, 0.9) 0%,
+      rgba(184, 24, 24, 0.95) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
     box-shadow:
-      0 2px 4px rgba(153, 27, 27, 0.18),
-      0 8px 18px -6px rgba(192, 28, 28, 0.40);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 0.5px rgba(110, 14, 14, 0.32),
+      0 1px 2px rgba(15, 23, 42, 0.1),
+      0 8px 18px -10px rgba(120, 20, 20, 0.55);
     color: #ffffff;
-    transition: transform 120ms ease, filter 150ms ease, opacity 150ms ease;
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, opacity 160ms ease;
   }
 
   .liquid-btn-danger:hover:not(:disabled) {
-    filter: brightness(1.06);
+    filter: brightness(1.07);
   }
 
   .liquid-btn-danger:active:not(:disabled) {
-    transform: translateY(0.5px) scale(0.985);
+    transform: scale(0.97);
   }
 
   .apple-divider {
@@ -322,26 +393,77 @@
     transform: scaleY(1.18);
   }
 
-  /* Floating Navigation Rail — a detached rounded glass slab; the header has no bar at all, so no inner corner exists */
+  /* Floating Navigation Rail: a detached slab of the same frosted glass as the panels. Brighter where
+     the light enters at the top and clearer toward the bottom, with a specular top edge, a faint inner
+     rim and a soft inner glow so it reads as a thick piece of glass and not a flat tinted rectangle. */
   .liquid-rail {
+    position: relative;
     isolation: isolate;
-    background: linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.50) 0%,
-      rgba(255, 255, 255, 0.40) 100%
-    );
-    backdrop-filter: blur(32px) saturate(170%);
-    -webkit-backdrop-filter: blur(32px) saturate(170%);
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 14px 36px -16px rgba(15, 23, 42, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      0 1px 2px rgba(15, 23, 42, 0.05),
+      0 20px 44px -20px rgba(15, 23, 42, 0.3);
   }
 
-  /* Scrolled content dissolves under the transparent header instead of being sliced by a hard edge */
-  .scroll-fade-top {
-    mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  /* Same layering as .liquid-glass: the fill and blur sit behind the rail's content so the nav lens
+     and the brand mark refract the real backdrop */
+  .liquid-rail::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0.36) 36%,
+      rgba(255, 255, 255, 0.3) 100%
+    );
+    -webkit-backdrop-filter: blur(36px) saturate(155%);
+    backdrop-filter: blur(36px) saturate(155%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      inset 0 0 32px rgba(255, 255, 255, 0.14);
+  }
+
+  /* The drawer floats over live cards rather than the bare gradient, so it carries more frost to stay readable */
+  .liquid-rail-drawer {
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.06),
+      0 28px 60px -20px rgba(15, 23, 42, 0.45);
+  }
+
+  .liquid-rail-drawer::before {
+    background: linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.8) 0%,
+      rgba(255, 255, 255, 0.68) 100%
+    );
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  /* Text that sits on tinted glass or straight on the gradient: taken from the foreground with alpha,
+     so it picks up the hue behind it instead of going grey, and stays readable as the colours move. */
+  .ink-2 {
+    color: rgba(18, 28, 50, 0.86);
+  }
+
+  .ink-3 {
+    color: rgba(18, 28, 50, 0.7);
+  }
+
+  /* Where scrolled content is clipped under the transparent header, a thin band blurs it so cards melt
+     into the gradient instead of being sliced by a hard line. It is a separate strip ABOVE the scroll
+     area on purpose: a mask on the scroll container itself would make it a backdrop root, and every
+     panel inside would lose its view of the gradient (their blur silently stops working). */
+  .scroll-edge-blur {
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 40%, #000 58%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40%, #000 58%, transparent 100%);
   }
 
   /* ---------- ui-moments inspired micro-interaction controls (MIT) ---------- */

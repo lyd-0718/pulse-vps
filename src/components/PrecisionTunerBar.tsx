@@ -111,7 +111,7 @@ export function PrecisionTunerBar({
       </div>
 
       {/* Always-visible compact Rx / Tx summary so touch & keyboard users never miss the split */}
-      <div className="mt-1 flex items-center justify-between font-mono-num text-[11.5px] text-[#555a66]">
+      <div className="mt-1 flex items-center justify-between font-mono-num text-[11.5px] text-[#434a59]">
         <span>入站 {formatBytes(rxBytes, 1, unitBase)}</span>
         <span>出站 {formatBytes(txBytes, 1, unitBase)}</span>
       </div>

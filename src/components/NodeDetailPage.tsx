@@ -77,7 +77,7 @@ const TOOLTIP_STYLE = {
   color: "#1d1d1f",
 };
 
-const AXIS_TICK = { fontSize: 10.5, fill: "#555a66" };
+const AXIS_TICK = { fontSize: 10.5, fill: "#434a59" };
 const GRID_STROKE = "rgba(29,29,31,0.07)";
 
 interface MatrixRow {
@@ -153,7 +153,7 @@ function LatencyCell({ probe }: { probe?: NodeProbeResult }) {
   return (
     <span className={`font-mono-num font-semibold ${latencyTone(probe)}`} title={`${probe.name} · ${probe.target}`}>
       {probe.latencyMs.toFixed(1)}
-      <span className="ml-0.5 text-[10.5px] font-medium text-[#5f6572]">ms</span>
+      <span className="ml-0.5 text-[10.5px] font-medium text-[#474e5c]">ms</span>
       {probe.lossPct > 0 && (
         <span className="ml-1.5 text-[10.5px] font-semibold text-[#9a4500]">{probe.lossPct.toFixed(0)}% 丢包</span>
       )}
@@ -180,8 +180,8 @@ function VitalMeter({
 }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#4c5565]">
-        <span className="text-[#64748b]" aria-hidden="true">
+      <div className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#3f4859]">
+        <span className="text-[#56637a]" aria-hidden="true">
           {icon}
         </span>
         {label}
@@ -198,7 +198,7 @@ function VitalMeter({
           }}
         />
       </div>
-      <div className="font-mono-num mt-2 truncate text-[11.5px] text-[#556070]">{detail}</div>
+      <div className="font-mono-num mt-2 truncate text-[11.5px] text-[#414d61]">{detail}</div>
     </div>
   );
 }
@@ -216,7 +216,7 @@ function SectionHeading({
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-[#1d1d1f]">{title}</h3>
-        {note && <p className="mt-0.5 text-[12px] text-[#555a66]">{note}</p>}
+        {note && <p className="mt-0.5 text-[12px] text-[#434a59]">{note}</p>}
       </div>
       {children}
     </div>
@@ -227,7 +227,7 @@ function ChartCaption({ title, legend }: { title: string; legend: Array<{ label:
   return (
     <div className="mb-2.5 flex items-center justify-between gap-3 text-[12.5px]">
       <span className="font-medium text-[#1d1d1f]">{title}</span>
-      <div className="flex items-center gap-3 text-[11.5px] text-[#4c515c]">
+      <div className="flex items-center gap-3 text-[11.5px] text-[#3d4350]">
         {legend.map((item) => (
           <span key={item.label} className="flex items-center gap-1.5">
             <i aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: item.color }} />
@@ -242,7 +242,7 @@ function ChartCaption({ title, legend }: { title: string; legend: Array<{ label:
 function LedgerGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">{title}</div>
+      <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#474e5c]">{title}</div>
       <dl className="mt-1">{children}</dl>
     </div>
   );
@@ -251,7 +251,7 @@ function LedgerGroup({ title, children }: { title: string; children: ReactNode }
 function LedgerRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-[7px]">
-      <dt className="shrink-0 text-[12.5px] text-[#4c515c]">{label}</dt>
+      <dt className="shrink-0 text-[12.5px] text-[#3d4350]">{label}</dt>
       <dd className="min-w-0 text-right text-[12.5px] text-[#1d1d1f]">{children}</dd>
     </div>
   );
@@ -341,7 +341,7 @@ export function NodeDetailPage({
             </h2>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ${
-                online ? "bg-[#16a34a]/[0.10] text-[#156230]" : "bg-[#dc2626]/[0.10] text-[#c41e14]"
+                online ? "bg-white/55 text-[#0f5226]" : "bg-white/55 text-[#b3170e]"
               }`}
             >
               <span
@@ -354,22 +354,22 @@ export function NodeDetailPage({
             {node.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-[#007AFF]/[0.08] px-2.5 py-1 text-[11.5px] font-medium text-[#0058c4]"
+                className="rounded-full bg-white/45 px-2.5 py-1 text-[11.5px] font-medium text-[#004aa8]"
               >
                 {tag}
               </span>
             ))}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-[#4c515c]">
+          <div className="ink-2 mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
             {node.provider && <span className="font-medium text-[#1d1d1f]">{node.provider}</span>}
             {node.region && (
               <>
-                {node.provider && <span aria-hidden="true" className="text-[#b0b5bf]">·</span>}
+                {node.provider && <span aria-hidden="true" className="opacity-45">·</span>}
                 <span>{node.region}</span>
               </>
             )}
-            <span aria-hidden="true" className="text-[#b0b5bf]">·</span>
+            <span aria-hidden="true" className="opacity-45">·</span>
             <span className="font-mono-num text-[#1d1d1f]">{node.ip || "未上报 IP"}</span>
             {node.ip && !node.ip.includes("*") && (
               <CopyMorphButton
@@ -380,19 +380,19 @@ export function NodeDetailPage({
                 className="!min-h-[22px] !px-1.5 text-[11px]"
               />
             )}
-            <span aria-hidden="true" className="text-[#b0b5bf]">·</span>
+            <span aria-hidden="true" className="opacity-45">·</span>
             <span>
               {node.os || "Linux"} · {node.arch || "amd64"}
             </span>
             {node.agentVersion && (
               <>
-                <span aria-hidden="true" className="text-[#b0b5bf]">·</span>
+                <span aria-hidden="true" className="opacity-45">·</span>
                 <span className="font-mono-num">Agent v{node.agentVersion}</span>
               </>
             )}
             {online && (
               <>
-                <span aria-hidden="true" className="text-[#b0b5bf]">·</span>
+                <span aria-hidden="true" className="opacity-45">·</span>
                 <span className="apple-nums">更新于 {formatRelativeTime(node.lastSeenAt)}</span>
               </>
             )}
@@ -423,7 +423,7 @@ export function NodeDetailPage({
               onClick={() => onEdit(node)}
               className="liquid-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium"
             >
-              <Pencil className="h-3.5 w-3.5 text-[#4c515c]" /> 编辑配置
+              <Pencil className="h-3.5 w-3.5 opacity-75" /> 编辑配置
             </button>
             <button
               type="button"
@@ -478,7 +478,7 @@ export function NodeDetailPage({
           />
 
           <div className="min-w-0">
-            <div className="text-[12.5px] font-medium text-[#4c5565]">实时吞吐</div>
+            <div className="text-[12.5px] font-medium text-[#3f4859]">实时吞吐</div>
             <div className="mt-2 space-y-1.5">
               <div className="font-mono-num flex items-center gap-1 text-[18px] font-semibold leading-none tracking-[-0.02em] text-[#0058c4]">
                 <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -489,7 +489,7 @@ export function NodeDetailPage({
                 <span className="truncate">{online ? formatSpeed(node.netTxSpeed) : "—"}</span>
               </div>
             </div>
-            <div className="font-mono-num mt-2.5 truncate text-[11.5px] text-[#556070]">
+            <div className="font-mono-num mt-2.5 truncate text-[11.5px] text-[#414d61]">
               {online ? `${node.tcpConns} TCP 连接 · ${node.procCount} 进程` : "未连接"}
             </div>
           </div>
@@ -499,14 +499,14 @@ export function NodeDetailPage({
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[12.5px]">
             <span className="font-medium text-[#1d1d1f]">
               本月流量
-              <span className="ml-2 text-[11.5px] font-normal text-[#555a66]">
+              <span className="ml-2 text-[11.5px] font-normal text-[#434a59]">
                 每月 {node.trafficResetDay} 日重置 · {trafficModeLabel} · {unitBase} 进制
               </span>
             </span>
             <span className="apple-nums font-semibold text-[#1d1d1f]">
               {formatBytes(node.trafficUsedBytes, 2, unitBase)}
-              <span className="font-normal text-[#555a66]"> / {node.trafficLimitGb} GB</span>
-              <span className={`ml-2 ${trafficPct >= 85 ? "text-[#9a4500]" : "text-[#4c515c]"}`}>
+              <span className="font-normal text-[#434a59]"> / {node.trafficLimitGb} GB</span>
+              <span className={`ml-2 ${trafficPct >= 85 ? "text-[#9a4500]" : "text-[#3d4350]"}`}>
                 {trafficPct.toFixed(1)}%
               </span>
             </span>
@@ -554,7 +554,7 @@ export function NodeDetailPage({
             </button>
           </div>
         ) : chartData.length === 0 ? (
-          <div className="mt-6 flex h-48 items-center justify-center px-4 text-center text-[12.5px] text-[#555a66]">
+          <div className="mt-6 flex h-48 items-center justify-center px-4 text-center text-[12.5px] text-[#434a59]">
             该时间段暂无采样，Agent 上线后每分钟写入一次
           </div>
         ) : (
@@ -663,13 +663,13 @@ export function NodeDetailPage({
           />
 
           {probeMatrix.totalCount === 0 ? (
-            <div className="mt-6 py-10 text-center text-[12.5px] text-[#555a66]">暂无线路拨测数据</div>
+            <div className="mt-6 py-10 text-center text-[12.5px] text-[#434a59]">暂无线路拨测数据</div>
           ) : (
             <div className="mt-4">
               {probeMatrix.matrixRows.length > 0 && (
                 <table className="w-full border-separate border-spacing-0 text-[12.5px]">
                   <thead>
-                    <tr className="text-[11.5px] text-[#556070]">
+                    <tr className="text-[11.5px] text-[#414d61]">
                       <th scope="col" className="py-1.5 pr-3 pl-2.5 text-left font-medium">
                         地区
                       </th>
@@ -693,7 +693,7 @@ export function NodeDetailPage({
                             className="rounded-l-[8px] py-2.5 pr-3 pl-2.5 text-left font-medium text-[#1d1d1f]"
                           >
                             {city ?? area}
-                            {city && <span className="ml-1.5 text-[11px] font-normal text-[#5f6572]">{area}</span>}
+                            {city && <span className="ml-1.5 text-[11px] font-normal text-[#474e5c]">{area}</span>}
                           </th>
                           {CARRIER_COLUMNS.map((col, colIdx) => (
                             <td
@@ -711,7 +711,7 @@ export function NodeDetailPage({
                   </tbody>
                   <tfoot>
                     <tr className="text-[12px]">
-                      <th scope="row" className="pt-3 pr-3 pl-2.5 text-left font-medium text-[#556070]">
+                      <th scope="row" className="pt-3 pr-3 pl-2.5 text-left font-medium text-[#414d61]">
                         均值
                       </th>
                       {CARRIER_COLUMNS.map((col) => {
@@ -721,7 +721,7 @@ export function NodeDetailPage({
                             {avg !== null ? (
                               <span className="font-mono-num font-semibold text-[#1d1d1f]">
                                 {avg.toFixed(1)}
-                                <span className="ml-0.5 text-[10.5px] font-medium text-[#5f6572]">ms</span>
+                                <span className="ml-0.5 text-[10.5px] font-medium text-[#474e5c]">ms</span>
                               </span>
                             ) : (
                               <span className="text-[#9ca3af]">—</span>
@@ -736,10 +736,10 @@ export function NodeDetailPage({
 
               {probeMatrix.globalProbes.length > 0 && (
                 <div className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 px-2.5 text-[12.5px]">
-                  <span className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">海外基准</span>
+                  <span className="text-[11.5px] font-semibold tracking-[0.01em] text-[#474e5c]">海外基准</span>
                   {probeMatrix.globalProbes.map((p) => (
                     <span key={p.targetId} className="inline-flex items-baseline gap-2">
-                      <span className="text-[#4c515c]">{p.name}</span>
+                      <span className="text-[#3d4350]">{p.name}</span>
                       <LatencyCell probe={p} />
                     </span>
                   ))}
@@ -748,13 +748,13 @@ export function NodeDetailPage({
 
               {probeMatrix.customProbes.length > 0 && (
                 <div className="mt-4 px-2.5">
-                  <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#5f6572]">其他线路</div>
+                  <div className="text-[11.5px] font-semibold tracking-[0.01em] text-[#474e5c]">其他线路</div>
                   <ul className="mt-1">
                     {probeMatrix.customProbes.map(({ probe, carrierLabel }) => (
                       <li key={probe.targetId} className="flex items-baseline justify-between gap-3 py-1.5 text-[12.5px]">
                         <span className="min-w-0 truncate text-[#1d1d1f]">
                           {probe.name}
-                          <span className="ml-1.5 text-[11px] text-[#5f6572]">{carrierLabel}</span>
+                          <span className="ml-1.5 text-[11px] text-[#474e5c]">{carrierLabel}</span>
                         </span>
                         <LatencyCell probe={probe} />
                       </li>
@@ -772,7 +772,7 @@ export function NodeDetailPage({
             <LedgerGroup title="硬件">
               <LedgerRow label="处理器">
                 <span className="font-medium">{node.cpuModel || "Unknown"}</span>
-                <span className="ml-1.5 text-[#4c515c]">{node.cpuCores} vCPU</span>
+                <span className="ml-1.5 text-[#3d4350]">{node.cpuCores} vCPU</span>
               </LedgerRow>
               <LedgerRow label="内核">
                 <span className="font-mono-num">{node.kernel || "—"}</span>
@@ -804,7 +804,7 @@ export function NodeDetailPage({
                   <span className="apple-nums">
                     <span className="font-mono-num">{node.expireDate}</span>
                     {expireDays !== null && (
-                      <span className={`ml-1.5 ${expireDays <= 10 ? "font-semibold text-[#9a4500]" : "text-[#4c515c]"}`}>
+                      <span className={`ml-1.5 ${expireDays <= 10 ? "font-semibold text-[#9a4500]" : "text-[#3d4350]"}`}>
                         {expireDays <= 0 ? "已到期" : `余 ${expireDays} 天`}
                       </span>
                     )}
@@ -848,7 +848,7 @@ export function NodeDetailPage({
           title={
             <>
               Docker 容器
-              <span className="ml-1.5 font-normal text-[#555a66]">{node.containers.length}</span>
+              <span className="ml-1.5 font-normal text-[#434a59]">{node.containers.length}</span>
             </>
           }
           note={node.containers.length === 0 ? "主机未挂载 Docker Socket，或当前没有容器" : undefined}
@@ -856,7 +856,7 @@ export function NodeDetailPage({
         {node.containers.length > 0 && (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-separate border-spacing-0 text-left text-[12.5px]">
-              <thead className="text-[11.5px] text-[#556070]">
+              <thead className="text-[11.5px] text-[#414d61]">
                 <tr>
                   <th className="rounded-l-[8px] bg-[#0f172a]/[0.03] px-3 py-2 font-medium">容器</th>
                   <th className="bg-[#0f172a]/[0.03] px-3 py-2 font-medium">镜像</th>
@@ -869,7 +869,7 @@ export function NodeDetailPage({
                 {node.containers.map((c) => (
                   <tr key={c.id} className="transition hover:bg-[#0f172a]/[0.025]">
                     <td className="whitespace-nowrap rounded-l-[8px] px-3 py-2.5 font-medium text-[#1d1d1f]">{c.name}</td>
-                    <td className="max-w-[260px] truncate px-3 py-2.5 font-mono-num text-[12px] text-[#555a66]">{c.image}</td>
+                    <td className="max-w-[260px] truncate px-3 py-2.5 font-mono-num text-[12px] text-[#434a59]">{c.image}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">
                       <span className="inline-flex items-center gap-1.5 text-[12px] text-[#1d1d1f]">
                         <span
@@ -881,7 +881,7 @@ export function NodeDetailPage({
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-right font-mono-num text-[#1d1d1f]">{c.cpuPct.toFixed(1)}%</td>
-                    <td className="rounded-r-[8px] px-3 py-2.5 text-right font-mono-num text-[#4c515c]">{formatBytes(c.memUsed)}</td>
+                    <td className="rounded-r-[8px] px-3 py-2.5 text-right font-mono-num text-[#3d4350]">{formatBytes(c.memUsed)}</td>
                   </tr>
                 ))}
               </tbody>

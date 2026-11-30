@@ -94,7 +94,7 @@ function WaveUptimeBars({ bars, targetName }: { bars: EdgeProbeRecord[]; targetN
         })}
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[11.5px] text-[#555a66]">
+      <div className="mt-1.5 flex items-center justify-between text-[11.5px] text-[#434a59]">
         <span>90 分钟前</span>
         <span>现在</span>
       </div>
@@ -182,7 +182,7 @@ export function ProbesView({
             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
               外部站点可用性
             </h2>
-            <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
+            <p className="mt-0.5 text-[12.5px] text-[#3d4350]">
               主控端每 2 分钟独立探测一次，保留近 90 分钟采样
             </p>
           </div>
@@ -217,7 +217,7 @@ export function ProbesView({
 
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {edgeTargets.length === 0 ? (
-            <div className="col-span-full py-6 text-center text-[12.5px] text-[#555a66]">
+            <div className="col-span-full py-6 text-center text-[12.5px] text-[#434a59]">
               暂无外部站点拨测目标
             </div>
           ) : (
@@ -252,7 +252,7 @@ export function ProbesView({
                           {target.name}
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate font-mono-num text-[12px] text-[#555a66]">
+                      <div className="mt-0.5 truncate font-mono-num text-[12px] text-[#434a59]">
                         {target.target}
                       </div>
                     </div>
@@ -262,7 +262,7 @@ export function ProbesView({
                         <div className="apple-nums text-[13.5px] font-semibold text-[#1d1d1f]">
                           {uptimePct}%
                         </div>
-                        <div className="font-mono-num text-[12px] text-[#555a66]">
+                        <div className="font-mono-num text-[12px] text-[#434a59]">
                           {avgMs > 0 ? `${avgMs} ms` : "待采样"}
                         </div>
                       </div>
@@ -271,7 +271,7 @@ export function ProbesView({
                           type="button"
                           onClick={() => onRequestDeleteProbe(target)}
                           aria-label={`删除外部拨测 ${target.name}`}
-                          className="flex h-9 w-9 items-center justify-center rounded-full text-[#555a66] transition hover:bg-[#FF3B30]/10 hover:text-[#c41e14]"
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-[#434a59] transition hover:bg-[#FF3B30]/10 hover:text-[#c41e14]"
                           title="删除目标"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -295,7 +295,7 @@ export function ProbesView({
             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
               多节点线路延迟矩阵
             </h2>
-            <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
+            <p className="mt-0.5 text-[12.5px] text-[#3d4350]">
               各台 VPS 定时执行 TCPing 三次握手测速，支持按运营商筛选与多机横向对比，点击主机名进入详情页
             </p>
           </div>
@@ -323,10 +323,10 @@ export function ProbesView({
           onMouseLeave={() => setHoveredCell(null)}
         >
           <table className="w-full text-left text-[12.5px]">
-            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#414d61]">
               <tr>
                 <th className="min-w-[200px] px-3 py-3 font-medium">
-                  拨测线路 <span className="font-mono-num text-[11px] text-[#555a66]">({filteredTargets.length})</span>
+                  拨测线路 <span className="font-mono-num text-[11px] text-[#434a59]">({filteredTargets.length})</span>
                 </th>
                 {nodes.map((node) => {
                   const colActive = hoveredCell?.nodeId === node.id;
@@ -353,7 +353,7 @@ export function ProbesView({
                           style={{ backgroundColor: node.online ? "#34C759" : "#FF3B30" }}
                         />
                       </button>
-                      <div className="mt-0.5 font-mono-num text-[11px] font-normal text-[#555a66]">
+                      <div className="mt-0.5 font-mono-num text-[11px] font-normal text-[#434a59]">
                         {summary && summary.avgMs !== null
                           ? `均值 ${summary.avgMs.toFixed(1)} ms · ${summary.okCount}/${summary.totalCount}`
                           : "等待采样"}
@@ -367,13 +367,13 @@ export function ProbesView({
             <tbody className="[&>tr:nth-child(even)]:bg-[#0f172a]/[0.018]">
               {nodes.length === 0 ? (
                 <tr>
-                  <td colSpan={colSpanAll} className="p-8 text-center text-[#555a66]">
+                  <td colSpan={colSpanAll} className="p-8 text-center text-[#434a59]">
                     暂无在线节点数据
                   </td>
                 </tr>
               ) : filteredTargets.length === 0 ? (
                 <tr>
-                  <td colSpan={colSpanAll} className="p-8 text-center text-[#555a66]">
+                  <td colSpan={colSpanAll} className="p-8 text-center text-[#434a59]">
                     当前筛选条件下暂无拨测线路
                   </td>
                 </tr>
@@ -395,7 +395,7 @@ export function ProbesView({
                               {meta.carrierLabel}
                             </span>
                           </div>
-                          <div className="mt-0.5 font-mono-num text-[11px] text-[#555a66]">
+                          <div className="mt-0.5 font-mono-num text-[11px] text-[#434a59]">
                             {target.target}
                           </div>
                         </td>
@@ -411,7 +411,7 @@ export function ProbesView({
                               <td
                                 key={node.id}
                                 onMouseEnter={() => setHoveredCell({ nodeId: node.id, targetId: target.id })}
-                                className={`px-3 py-2.5 font-mono-num text-[#555a66] transition-colors ${
+                                className={`px-3 py-2.5 font-mono-num text-[#434a59] transition-colors ${
                                   isExact ? "bg-white/80" : isCrosshair ? "bg-white/35" : ""
                                 }`}
                               >
@@ -468,7 +468,7 @@ export function ProbesView({
                               type="button"
                               onClick={() => onRequestDeleteProbe(target)}
                               aria-label={`删除节点拨测 ${target.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#555a66] transition hover:bg-[#FF3B30]/10 hover:text-[#c41e14]"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#434a59] transition hover:bg-[#FF3B30]/10 hover:text-[#c41e14]"
                               title="删除"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -487,7 +487,7 @@ export function ProbesView({
                     <tr key={`group-${section.group}`} className="bg-[#1d1d1f]/[0.025]">
                       <td
                         colSpan={colSpanAll}
-                        className="px-3 py-1.5 text-[11.5px] font-semibold tracking-[0.01em] text-[#4c515c]"
+                        className="px-3 py-1.5 text-[11.5px] font-semibold tracking-[0.01em] text-[#3d4350]"
                       >
                         {section.group}
                       </td>

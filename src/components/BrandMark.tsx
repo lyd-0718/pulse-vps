@@ -17,7 +17,8 @@ const PRISM_PATH_OBB =
  * Layers, bottom to top:
  *   1. a backdrop-filtered body clipped to the prism, so whatever sits behind the mark is
  *      refracted (blurred, saturated, slightly lifted) through it;
- *   2. a translucent sky → lilac → blush tint that keeps the brand hue without hiding the backdrop;
+ *   2. a translucent tint in the backdrop's own family (dusk: slate blue → pale blue → lamp gold),
+ *      so the mark belongs to the page without hiding what is behind it;
  *   3. a soft shade at the lower-right and a specular glow at the upper-left, the way light sits in glass;
  *   4. a hairline rim that is brightest top-left and picks up again bottom-right, the lensing edge.
  * Gradient and clip ids are namespaced per instance so several marks can share one page.
@@ -36,11 +37,7 @@ export function BrandMark({ size = 24, className = "", title }: BrandMarkProps) 
       aria-label={title}
       aria-hidden={title ? undefined : true}
       className={`relative inline-block shrink-0 align-middle ${className}`}
-      style={{
-        width: size,
-        height: size,
-        filter: "drop-shadow(0 3px 8px rgba(52, 46, 102, 0.16))",
-      }}
+      style={{ width: size, height: size }}
     >
       <span
         aria-hidden="true"
@@ -50,19 +47,29 @@ export function BrandMark({ size = 24, className = "", title }: BrandMarkProps) 
           WebkitClipPath: `url(#${clip})`,
         }}
       />
-      <svg viewBox="0 0 64 64" width={size} height={size} fill="none" className="absolute inset-0" aria-hidden="true">
+      {/* The drop shadow is on the svg, not the wrapper: a filter on the wrapper would make it a backdrop
+          root and the lens body above could no longer see the page behind the mark. */}
+      <svg
+        viewBox="0 0 64 64"
+        width={size}
+        height={size}
+        fill="none"
+        className="absolute inset-0 overflow-visible"
+        style={{ filter: "drop-shadow(0 3px 8px rgba(22, 40, 84, 0.24))" }}
+        aria-hidden="true"
+      >
         <defs>
           <clipPath id={clip} clipPathUnits="objectBoundingBox">
             <path d={PRISM_PATH_OBB} />
           </clipPath>
           <linearGradient id={tint} x1="12" y1="12" x2="52" y2="54" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#86BBEF" stopOpacity="0.42" />
-            <stop offset="0.55" stopColor="#A9DCCF" stopOpacity="0.36" />
-            <stop offset="1" stopColor="#E8D3B5" stopOpacity="0.42" />
+            <stop offset="0" stopColor="#4F7FD0" stopOpacity="0.62" />
+            <stop offset="0.55" stopColor="#8FB2EA" stopOpacity="0.48" />
+            <stop offset="1" stopColor="#FFD08A" stopOpacity="0.66" />
           </linearGradient>
           <radialGradient id={shade} cx="43" cy="49" r="26" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#3B3570" stopOpacity="0.2" />
-            <stop offset="1" stopColor="#3B3570" stopOpacity="0" />
+            <stop offset="0" stopColor="#1E2F5C" stopOpacity="0.22" />
+            <stop offset="1" stopColor="#1E2F5C" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={glow} cx="29" cy="20" r="22" gradientUnits="userSpaceOnUse">
             <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.8" />

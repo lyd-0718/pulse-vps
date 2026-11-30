@@ -61,12 +61,15 @@ export function useLiquidSlide(ref: RefObject<HTMLElement | null>, target: LensT
     // Each segment carries its own easing (the effect itself is linear), so the lens gathers itself,
     // accelerates out of rest, stretches through the middle, overshoots the target and relaxes back,
     // instead of snapping most of the way in the first few frames.
+    // The lens also thins out in flight (opacity dips, like glass pulled thin) and firms up again on
+    // arrival: it slides behind the labels, and a full-strength rim and shadow sweeping through the
+    // text it crosses reads as flicker around the glyphs.
     const overshoot = lerp(1 + Math.min(0.09, 14 / Math.max(dist, 1)));
     el.animate(
       [
         {
           transform: at(from, 1, 1),
-          filter: "brightness(1)",
+          opacity: 1,
           ...size(from),
           offset: 0,
           easing: "cubic-bezier(0.55, 0, 0.9, 0.4)",
@@ -74,7 +77,7 @@ export function useLiquidSlide(ref: RefObject<HTMLElement | null>, target: LensT
         {
           // anticipation: a slight squash before departure
           transform: scaled(lerp(0.02), 0.94),
-          filter: "brightness(1.02)",
+          opacity: 0.92,
           ...size(from),
           offset: 0.12,
           easing: "cubic-bezier(0.35, 0, 0.15, 1)",
@@ -82,7 +85,7 @@ export function useLiquidSlide(ref: RefObject<HTMLElement | null>, target: LensT
         {
           // mid-flight: elongated along the direction of travel
           transform: scaled(lerp(0.5), stretch),
-          filter: "brightness(1.09)",
+          opacity: 0.4,
           ...size(lerp(0.5)),
           offset: 0.5,
           easing: "cubic-bezier(0.2, 0, 0.2, 1)",
@@ -90,7 +93,7 @@ export function useLiquidSlide(ref: RefObject<HTMLElement | null>, target: LensT
         {
           // arrival: overshoot the target slightly, still a little stretched
           transform: scaled(overshoot, 1.06),
-          filter: "brightness(1.04)",
+          opacity: 0.94,
           ...size(next),
           offset: 0.78,
           easing: "cubic-bezier(0.4, 0, 0.3, 1)",
@@ -98,12 +101,12 @@ export function useLiquidSlide(ref: RefObject<HTMLElement | null>, target: LensT
         {
           // settle: ease back onto the target with a soft squash
           transform: scaled(next, 0.985),
-          filter: "brightness(1.01)",
+          opacity: 1,
           ...size(next),
           offset: 0.9,
           easing: "cubic-bezier(0.3, 0, 0.4, 1)",
         },
-        { transform: at(next, 1, 1), filter: "brightness(1)", ...size(next), offset: 1 },
+        { transform: at(next, 1, 1), opacity: 1, ...size(next), offset: 1 },
       ],
       { duration: 560, easing: "linear" },
     );

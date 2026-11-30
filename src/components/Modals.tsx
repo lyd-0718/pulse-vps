@@ -79,12 +79,12 @@ export function LoginModal({
             type="button"
             onClick={onClose}
             aria-label="关闭登录窗口"
-            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#4c515c]"
+            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#3d4350]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <p className="mt-2 text-[12.5px] leading-relaxed text-[#4c515c]">
+        <p className="mt-2 text-[12.5px] leading-relaxed text-[#3d4350]">
           登录后可管理 VPS 节点、获取 Agent 安装命令与配置拨测规则。
           {import.meta.env.DEV && (
             <>
@@ -164,14 +164,14 @@ export function InstallCommandModal({
             type="button"
             onClick={onClose}
             aria-label="关闭部署命令窗口"
-            className="liquid-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#4c515c]"
+            className="liquid-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#3d4350]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {!hasRealToken && (
-          <div className="liquid-inset mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-[16px] p-3.5 text-[12.5px] text-[#4c515c]">
+          <div className="liquid-inset mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-[16px] p-3.5 text-[12.5px] text-[#3d4350]">
             <span className="flex-1">
               历史 Token 仅在创建或重置时明文显示。下方命令目前含 <code className="font-mono-num text-[#9a4500]">&lt;NODE_TOKEN&gt;</code> 占位符，请替换或先重置生成新 Token。
             </span>
@@ -191,7 +191,7 @@ export function InstallCommandModal({
 
         <div className="mt-4 space-y-4">
           <div>
-            <div className="mb-1.5 flex items-center justify-between text-[12.5px] text-[#4c515c]">
+            <div className="mb-1.5 flex items-center justify-between text-[12.5px] text-[#3d4350]">
               <span>Linux 一键安装为 systemd 服务</span>
               <CopyMorphButton
                 text={cmdSystemd}
@@ -206,7 +206,7 @@ export function InstallCommandModal({
           </div>
 
           <div>
-            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#4c515c]">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[#3d4350]">
               <div className="flex items-center gap-2">
                 <span>直接运行静态二进制</span>
                 <LeafSegmentedControl
@@ -360,7 +360,7 @@ export function NodeFormModal({
             type="button"
             onClick={onClose}
             aria-label="关闭主机表单"
-            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#4c515c]"
+            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#3d4350]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -372,7 +372,7 @@ export function NodeFormModal({
             <legend className="px-1 text-[12px] font-semibold text-[#1d1d1f]">基础信息</legend>
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 block">
-                <span className="text-[#4c515c]">主机名称</span>
+                <span className="text-[#3d4350]">主机名称</span>
                 <input
                   required
                   value={name}
@@ -382,19 +382,19 @@ export function NodeFormModal({
                 />
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">国旗 Emoji</span>
+                <span className="text-[#3d4350]">国旗 Emoji</span>
                 <input value={flag} onChange={(e) => setFlag(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">地区</span>
+                <span className="text-[#3d4350]">地区</span>
                 <input value={region} onChange={(e) => setRegion(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">服务商</span>
+                <span className="text-[#3d4350]">服务商</span>
                 <input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="DMIT / Claw / 搬瓦工" className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
               </label>
               <div className="col-span-2 block">
-                <span className="text-[#4c515c]">标签（回车或逗号添加）</span>
+                <span className="text-[#3d4350]">标签（回车或逗号添加）</span>
                 <ChipInput
                   values={tags}
                   onChange={setTags}
@@ -409,15 +409,15 @@ export function NodeFormModal({
             <legend className="px-1 text-[12px] font-semibold text-[#1d1d1f]">流量配额</legend>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="text-[#4c515c]">月流量配额 (GB)</span>
+                <span className="text-[#3d4350]">月流量配额 (GB)</span>
                 <input type="number" min={1} value={trafficLimitGb} onChange={(e) => setTrafficLimitGb(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">每月重置日 (1-31)</span>
+                <span className="text-[#3d4350]">每月重置日 (1-31)</span>
                 <input type="number" min={1} max={31} value={trafficResetDay} onChange={(e) => setTrafficResetDay(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">计费口径</span>
+                <span className="text-[#3d4350]">计费口径</span>
                 <select value={trafficMode} onChange={(e) => setTrafficMode(e.target.value as TrafficMode)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
                   <option value="both">双向累加 (Rx + Tx)</option>
                   <option value="tx">仅出站 (Tx)</option>
@@ -425,7 +425,7 @@ export function NodeFormModal({
                 </select>
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">流量进制</span>
+                <span className="text-[#3d4350]">流量进制</span>
                 <select
                   value={trafficUnitBase}
                   onChange={(e) => setTrafficUnitBase(Number(e.target.value) === 1000 ? 1000 : 1024)}
@@ -447,7 +447,7 @@ export function NodeFormModal({
                   {enableCalibrate && (
                     <div className="mt-2.5 grid grid-cols-2 gap-3">
                       <label className="block">
-                        <span className="text-[#4c515c]">已用入站 (GB)</span>
+                        <span className="text-[#3d4350]">已用入站 (GB)</span>
                         <input
                           type="number"
                           min={0}
@@ -458,7 +458,7 @@ export function NodeFormModal({
                         />
                       </label>
                       <label className="block">
-                        <span className="text-[#4c515c]">已用出站 (GB)</span>
+                        <span className="text-[#3d4350]">已用出站 (GB)</span>
                         <input
                           type="number"
                           min={0}
@@ -480,7 +480,7 @@ export function NodeFormModal({
             <legend className="px-1 text-[12px] font-semibold text-[#1d1d1f]">账单与到期</legend>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="text-[#4c515c]">续费价格</span>
+                <span className="text-[#3d4350]">续费价格</span>
                 <div className="mt-1 flex gap-1.5">
                   <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className="liquid-input w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
                   <select value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)} aria-label="货币单位" className="liquid-input rounded-[12px] px-2 py-2 text-[14px] sm:text-[13px]">
@@ -491,7 +491,7 @@ export function NodeFormModal({
                 </div>
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">账单周期</span>
+                <span className="text-[#3d4350]">账单周期</span>
                 <select value={billingCycle} onChange={(e) => setBillingCycle(e.target.value as BillingCycle)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
                   <option value="monthly">月付</option>
                   <option value="quarterly">季付</option>
@@ -500,7 +500,7 @@ export function NodeFormModal({
                 </select>
               </label>
               <label className="block">
-                <span className="text-[#4c515c]">到期日期</span>
+                <span className="text-[#3d4350]">到期日期</span>
                 <input type="date" value={expireDate} onChange={(e) => setExpireDate(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
               </label>
               <div className="self-end pb-1">
@@ -511,7 +511,7 @@ export function NodeFormModal({
                 />
               </div>
               <label className="col-span-2 block">
-                <span className="text-[#4c515c]">续费 / 厂商官网直达链接</span>
+                <span className="text-[#3d4350]">续费 / 厂商官网直达链接</span>
                 <input
                   type="url"
                   value={renewUrl}
@@ -521,7 +521,7 @@ export function NodeFormModal({
                 />
               </label>
               <label className="col-span-2 block">
-                <span className="text-[#4c515c]">备注</span>
+                <span className="text-[#3d4350]">备注</span>
                 <input value={notes} onChange={(e) => setNotes(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
               </label>
             </div>
@@ -619,18 +619,18 @@ export function ProbeModal({
             type="button"
             onClick={onClose}
             aria-label="关闭拨测弹窗"
-            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#4c515c]"
+            className="liquid-btn flex h-9 w-9 items-center justify-center rounded-full text-[#3d4350]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
         <div className="space-y-3 text-[12.5px]">
           <label className="block">
-            <span className="text-[#4c515c]">名称</span>
+            <span className="text-[#3d4350]">名称</span>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 订阅聚合站 / 上海电信" className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
           </label>
           <label className="block">
-            <span className="text-[#4c515c]">类型</span>
+            <span className="text-[#3d4350]">类型</span>
             <select value={type} onChange={(e) => setType(e.target.value as ProbeType)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
               <option value="http_edge">主控端 HTTP 拨测</option>
               <option value="tcp_node">VPS 节点 TCPing (host:port)</option>
@@ -638,12 +638,12 @@ export function ProbeModal({
             </select>
           </label>
           <label className="block">
-            <span className="text-[#4c515c]">目标地址 ({type === "tcp_node" ? "host:port" : "https://..."})</span>
+            <span className="text-[#3d4350]">目标地址 ({type === "tcp_node" ? "host:port" : "https://..."})</span>
             <input required value={target} onChange={(e) => setTarget(e.target.value)} placeholder={type === "tcp_node" ? "gd-ct-v4.ip.zstaticcdn.com:80" : "https://sub.ydiws.xyz"} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
           </label>
           {type !== "tcp_node" && (
             <label className="block">
-              <span className="text-[#4c515c]">期望状态码</span>
+              <span className="text-[#3d4350]">期望状态码</span>
               <input type="number" min={100} max={599} value={expectedStatus} onChange={(e) => setExpectedStatus(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
             </label>
           )}

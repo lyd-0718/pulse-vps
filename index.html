@@ -15,7 +15,10 @@
   <body class="antialiased selection:bg-[#007AFF]/15 selection:text-[#0040A8]">
     <!-- Liquid Glass lens filter: a displacement map that bends the backdrop outward near the edges
          (the refraction ring of real glass) while leaving the centre untouched. Referenced from CSS as
-         backdrop-filter: url(#liquid-lens). Browsers without SVG backdrop filters fall back to plain blur. -->
+         backdrop-filter: url(#liquid-lens). Browsers without SVG backdrop filters fall back to plain blur.
+         scale is the reach in px (half of it each way). Keep it small: the lenses are 28-40px tall, and at
+         26 the edges pulled in whatever sat 13px outside them (the line of text above, a focus ring),
+         which showed up as stray marks inside the lens. -->
     <svg aria-hidden="true" focusable="false" style="position:absolute;width:0;height:0;overflow:hidden">
       <defs>
         <filter id="liquid-lens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
@@ -24,7 +27,7 @@
           <feImage preserveAspectRatio="none" result="gy"
             href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='rgb(0,0,0)'/%3E%3Cstop offset='0.34' stop-color='rgb(0,128,0)'/%3E%3Cstop offset='0.66' stop-color='rgb(0,128,0)'/%3E%3Cstop offset='1' stop-color='rgb(0,255,0)'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' fill='url(%23g)'/%3E%3C/svg%3E" />
           <feComposite in="rx" in2="gy" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" result="map" />
-          <feDisplacementMap in="SourceGraphic" in2="map" scale="26" xChannelSelector="R" yChannelSelector="G" />
+          <feDisplacementMap in="SourceGraphic" in2="map" scale="10" xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </defs>
     </svg>

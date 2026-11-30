@@ -606,7 +606,7 @@ export function App() {
     return (
       <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden text-[#1d1d1f]">
         <AmbientShader />
-        <div className="liquid-glass relative z-10 flex items-center gap-3 rounded-full px-5 py-3 text-[13px] font-medium text-[#4c515c]">
+        <div className="liquid-glass relative z-10 flex items-center gap-3 rounded-full px-5 py-3 text-[13px] font-medium text-[#3d4350]">
           <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
           <span>正在连接控制台…</span>
         </div>
@@ -624,7 +624,7 @@ export function App() {
             <h1 className="mt-4 text-[20px] font-semibold tracking-[-0.025em] text-[#111827]">
               {activeData.settings.siteTitle || "Prism"}
             </h1>
-            <p className="mt-1 text-[13px] text-[#4c5565]">
+            <p className="mt-1 text-[13px] text-[#3f4859]">
               私密监控控制台 · 请输入管理员密码继续
             </p>
           </div>
@@ -645,7 +645,7 @@ export function App() {
                 type="button"
                 onClick={() => setGateShowPwd((v) => !v)}
                 aria-label={gateShowPwd ? "隐藏密码" : "显示密码"}
-                className="absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#556070] transition hover:bg-[#0f172a]/[0.05] hover:text-[#111827]"
+                className="absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#414d61] transition hover:bg-[#0f172a]/[0.05] hover:text-[#111827]"
               >
                 {gateShowPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -666,7 +666,7 @@ export function App() {
             </button>
           </form>
 
-          <p className="mt-5 text-center text-[11.5px] text-[#556070]">
+          <p className="mt-5 text-center text-[11.5px] text-[#414d61]">
             独立自托管 · 会话令牌加密保护
           </p>
         </main>
@@ -712,7 +712,7 @@ export function App() {
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="打开导航菜单"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#4c515c] transition hover:bg-white/75 hover:text-[#1d1d1f] lg:hidden"
+              className="ink-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-white/35 hover:text-[#111827] lg:hidden"
             >
               <Menu className="h-4.5 w-4.5" />
             </button>
@@ -722,12 +722,12 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => navigateTab(tab)}
-                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-medium text-[#4c515c] transition hover:bg-white/75 hover:text-[#1d1d1f]"
+                  className="ink-2 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-medium transition hover:bg-white/35 hover:text-[#111827]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{TAB_TITLES[tab]}</span>
                 </button>
-                <span aria-hidden="true" className="text-[#9ca3af]">/</span>
+                <span aria-hidden="true" className="ink-3 opacity-60">/</span>
                 <span aria-hidden="true" className="text-[16px] leading-none">{selectedNode.flag || "🌐"}</span>
                 <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[19px]">
                   {selectedNode.name}
@@ -738,21 +738,24 @@ export function App() {
                 <h1 className="truncate text-[19px] font-semibold tracking-[-0.025em] text-[#1d1d1f] sm:text-[20px]">
                   {TAB_TITLES[tab]}
                 </h1>
-                <div className="hidden items-center gap-2 pl-2 text-[12px] text-[#4c5565] md:flex">
+                <div className="ink-2 hidden items-center gap-2 pl-2 text-[12.5px] md:flex">
                   <span className="apple-nums">
                     {onlineNodes} / {totalNodes} 在线
                   </span>
-                  <span aria-hidden="true" className="text-[#9ca3af]">·</span>
+                  <span aria-hidden="true" className="opacity-45">·</span>
                   <span className="apple-nums">本月 {formatBytes(totalMonthTraffic, 1)}</span>
-                  <span aria-hidden="true" className="text-[#9ca3af]">·</span>
+                  <span aria-hidden="true" className="opacity-45">·</span>
                   {wsConnected ? (
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#156230]">
-                      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#22c55e]" />
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <span
+                        aria-hidden="true"
+                        className="h-[7px] w-[7px] rounded-full bg-[#1fb955] shadow-[0_0_0_2px_rgba(255,255,255,0.55)]"
+                      />
                       实时推送
                     </span>
                   ) : (
                     activeData.serverTime > 0 && (
-                      <span className="apple-nums text-[#555a66]">
+                      <span className="apple-nums">
                         同步于 {formatRelativeTime(activeData.serverTime)}
                       </span>
                     )
@@ -769,9 +772,9 @@ export function App() {
               disabled={refreshingLive}
               aria-label="手动刷新实时数据"
               title="手动刷新实时数据 (快捷键 R)"
-              className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-[#4c515c] disabled:opacity-50 sm:h-8"
+              className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? "animate-spin text-[#0058c4]" : ""}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? "animate-spin text-[#0058c4]" : "opacity-75"}`} />
               <span className="hidden sm:inline">刷新</span>
             </button>
 
@@ -782,16 +785,16 @@ export function App() {
                   setEditingNode(null);
                   setNodeFormOpen(true);
                 }}
-                className="liquid-btn-primary inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium sm:h-8"
+                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5 opacity-75" />
                 <span>添加主机</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setLoginOpen(true)}
-                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-[#0058c4] sm:h-8"
+                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold text-[#0058c4]"
               >
                 <Lock className="h-3.5 w-3.5" />
                 <span>登录</span>
@@ -800,10 +803,13 @@ export function App() {
           </div>
         </header>
 
+        {/* Soft edge where the scroll pane is clipped under the header (header is 72px tall) */}
+        <div aria-hidden="true" className="scroll-edge-blur pointer-events-none absolute top-[58px] right-0 left-0 z-10 h-[30px]" />
+
         {/* The ONLY Scrollable Pane (sidebar & topbar remain 100% locked!) */}
         <main
           ref={mainScrollRef}
-          className="scroll-fade-top min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:space-y-6 lg:px-7 lg:pt-5 lg:pb-7"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:space-y-6 lg:px-7 lg:pt-5 lg:pb-7"
         >
         {liveError && (
           <div
@@ -825,7 +831,7 @@ export function App() {
           <div className="liquid-glass mx-auto my-12 max-w-md rounded-[28px] p-8 text-center">
             <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
             <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">已开启私密访问</h2>
-            <p className="mt-1 text-[13px] text-[#4c515c]">请登录管理员账号查看主机监控与账单信息。</p>
+            <p className="mt-1 text-[13px] text-[#3d4350]">请登录管理员账号查看主机监控与账单信息。</p>
             <button
               type="button"
               onClick={() => setLoginOpen(true)}
@@ -854,7 +860,7 @@ export function App() {
                 <section className="liquid-glass relative z-20 rounded-[16px] px-3.5 pt-3 pb-3 sm:px-4" aria-label="舰队状态与筛选">
                   <div className="flex flex-wrap items-center gap-x-7 gap-y-1.5 px-0.5 pb-3 text-[12.5px]">
                     <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-                      <span className="font-medium text-[#556070]">节点</span>
+                      <span className="font-medium text-[#414d61]">节点</span>
                       <span className="apple-nums text-[14px] font-semibold text-[#111827]">
                         <RollingNumber value={String(onlineNodes)} /> / {totalNodes} 在线
                       </span>
@@ -864,7 +870,7 @@ export function App() {
                     </div>
 
                     <div className="flex items-baseline gap-2 whitespace-nowrap">
-                      <span className="font-medium text-[#556070]">带宽</span>
+                      <span className="font-medium text-[#414d61]">带宽</span>
                       <span className="font-mono-num text-[13.5px] font-semibold text-[#0058c4]">↓ {formatSpeed(totalRxSpeed)}</span>
                       <span className="font-mono-num text-[13.5px] font-semibold text-[#156230]">↑ {formatSpeed(totalTxSpeed)}</span>
                     </div>
@@ -875,19 +881,19 @@ export function App() {
                         className="inline-block h-2 w-2 self-center rounded-full"
                         style={{ backgroundColor: edgeStatusColor, boxShadow: `0 0 0 3px ${edgeStatusColor}24` }}
                       />
-                      <span className="font-medium text-[#556070]">边缘</span>
+                      <span className="font-medium text-[#414d61]">边缘</span>
                       <span className="apple-nums text-[14px] font-semibold text-[#111827]">
                         <RollingNumber value={`${edgeOkPct}%`} />
                       </span>
                       {avgNodeLatency !== null && (
-                        <span className="text-[#4c5565]">
+                        <span className="text-[#3f4859]">
                           均延 <RollingNumber value={`${avgNodeLatency}`} /> ms
                         </span>
                       )}
                     </div>
 
                     <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-                      <span className="font-medium text-[#556070]">本月</span>
+                      <span className="font-medium text-[#414d61]">本月</span>
                       <span className="apple-nums text-[14px] font-semibold text-[#111827]">
                         <RollingNumber value={formatCurrency(monthlyCost, displayCurrency)} />
                       </span>
@@ -901,7 +907,7 @@ export function App() {
                         {displayCurrency}
                       </button>
                       {soonestExpiry && (
-                        <span className={`truncate ${soonestExpiry.days <= 10 ? "font-medium text-[#9a4500]" : "text-[#4c5565]"}`}>
+                        <span className={`truncate ${soonestExpiry.days <= 10 ? "font-medium text-[#9a4500]" : "text-[#3f4859]"}`}>
                           {soonestExpiry.name} {soonestExpiry.days <= 0 ? "已到期" : `${soonestExpiry.days} 天后到期`}
                         </span>
                       )}
@@ -912,7 +918,7 @@ export function App() {
                   <div className="flex flex-wrap items-end justify-between gap-2.5 sm:items-center">
                   <div className="flex flex-1 flex-wrap items-center gap-2">
                     <div className="relative w-full sm:w-auto">
-                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#555a66]" />
+                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#434a59]" />
                       <input
                         ref={searchInputRef}
                         type="text"
@@ -951,7 +957,7 @@ export function App() {
                       aria-pressed={viewMode === "grid"}
                       onClick={() => setViewMode("grid")}
                       className={`flex h-9 w-9 items-center justify-center rounded-full transition sm:h-8 sm:w-8 ${
-                        viewMode === "grid" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#4c515c] hover:text-[#1d1d1f]"
+                        viewMode === "grid" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#3d4350] hover:text-[#1d1d1f]"
                       }`}
                       title="卡片视图"
                     >
@@ -963,7 +969,7 @@ export function App() {
                       aria-pressed={viewMode === "table"}
                       onClick={() => setViewMode("table")}
                       className={`flex h-9 w-9 items-center justify-center rounded-full transition sm:h-8 sm:w-8 ${
-                        viewMode === "table" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#4c515c] hover:text-[#1d1d1f]"
+                        viewMode === "table" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#3d4350] hover:text-[#1d1d1f]"
                       }`}
                       title="列表视图"
                     >
@@ -978,7 +984,7 @@ export function App() {
                     <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
                       {activeData.nodes.length === 0 ? "暂无已接入主机" : "没有匹配的主机"}
                     </h2>
-                    <p className="mt-1.5 text-[13px] text-[#4c515c]">
+                    <p className="mt-1.5 text-[13px] text-[#3d4350]">
                       {activeData.nodes.length === 0
                         ? "登录后添加第一台 VPS 并部署 Go Agent，即可开始实时监控。"
                         : "当前搜索词或状态筛选下没有结果。"}
@@ -1022,7 +1028,7 @@ export function App() {
                 ) : (
                   <div className="liquid-glass overflow-x-auto rounded-[16px] p-3">
                     <table className="w-full text-left text-[12.5px]">
-                      <thead className="bg-[#0f172a]/[0.028] text-[12px] text-[#556070]">
+                      <thead className="bg-[#0f172a]/[0.028] text-[12px] text-[#414d61]">
                         <tr>
                           <th className="rounded-l-[10px] px-4 py-2.5 font-medium">主机</th>
                           <th className="px-4 py-2.5 font-medium">状态</th>
@@ -1060,7 +1066,7 @@ export function App() {
                                 <span aria-hidden="true">{n.flag} </span>
                                 {n.name}
                                 {n.ip && (
-                                  <span className="ml-2 font-mono-num text-[11.5px] font-normal text-[#555a66]">{n.ip}</span>
+                                  <span className="ml-2 font-mono-num text-[11.5px] font-normal text-[#434a59]">{n.ip}</span>
                                 )}
                               </td>
                               <td className="whitespace-nowrap px-4 py-3.5">
@@ -1082,13 +1088,13 @@ export function App() {
                               <td className="px-4 py-3.5 text-right font-mono-num">
                                 {n.online && n.diskTotal > 0 ? `${diskPct.toFixed(0)}%` : "—"}
                               </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#4c515c]">
+                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
                                 ↓ {formatSpeed(n.netRxSpeed)} · ↑ {formatSpeed(n.netTxSpeed)}
                               </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right apple-nums text-[#4c515c]">
+                              <td className="whitespace-nowrap px-4 py-3.5 text-right apple-nums text-[#3d4350]">
                                 {formatBytes(n.trafficUsedBytes, 1, unitBase)} / {n.trafficLimitGb} GB
                               </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#4c515c]">
+                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
                                 {n.online ? formatUptime(n.uptime) : "—"}
                               </td>
                             </tr>

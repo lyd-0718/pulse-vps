@@ -26,7 +26,7 @@ export function SignalReturnLoader({
         <span className="terminal terminal-end" />
         <span className="signal" />
       </span>
-      {label && <span className="text-[12.5px] font-medium text-[#4c515c]">{label}</span>}
+      {label && <span className="text-[12.5px] font-medium text-[#3d4350]">{label}</span>}
     </div>
   );
 }

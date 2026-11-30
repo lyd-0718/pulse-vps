@@ -92,17 +92,17 @@ export function BillingView({
         <section className="liquid-glass flex flex-col justify-between rounded-[16px] p-5 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="text-[13px] font-medium text-[#4c515c]">月度持有成本</h2>
+              <h2 className="text-[13px] font-medium text-[#3d4350]">月度持有成本</h2>
               <div className="apple-nums mt-1.5 flex items-baseline tracking-[-0.03em]">
-                <span className="text-[22px] font-semibold text-[#4c515c]">{currencySymbol}</span>
+                <span className="text-[22px] font-semibold text-[#3d4350]">{currencySymbol}</span>
                 <RollingNumber value={intPart} className="text-[40px] font-semibold text-[#1d1d1f]" />
-                <RollingNumber value={`.${decPart}`} className="text-[24px] font-medium text-[#555a66]" />
-                <span className="ml-2 text-[13px] text-[#555a66]">/ 月</span>
+                <RollingNumber value={`.${decPart}`} className="text-[24px] font-medium text-[#434a59]" />
+                <span className="ml-2 text-[13px] text-[#434a59]">/ 月</span>
               </div>
-              <div className="apple-nums mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-[#4c515c]">
+              <div className="apple-nums mt-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-[#3d4350]">
                 <span>预估年度支出 {formatCurrency(annualTotal, displayCurrency)}</span>
                 <span className="text-[#9ca3af]">·</span>
-                <span className="text-[12px] text-[#555a66]">按固定参考汇率折算</span>
+                <span className="text-[12px] text-[#434a59]">按固定参考汇率折算</span>
               </div>
             </div>
 
@@ -148,7 +148,7 @@ export function BillingView({
                     );
                   })}
               </div>
-              <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#4c515c]">
+              <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[#3d4350]">
                 {shares
                   .filter((s) => s.monthly > 0)
                   .map((s) => {
@@ -165,7 +165,7 @@ export function BillingView({
                       >
                         <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: s.color }} />
                         <span className="font-medium text-[#1d1d1f]">{s.node.name}</span>
-                        <span className="apple-nums text-[#555a66]">
+                        <span className="apple-nums text-[#434a59]">
                           {Math.round((s.monthly / monthlyTotal) * 100)}%
                         </span>
                       </button>
@@ -183,11 +183,11 @@ export function BillingView({
               <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#1d1d1f]">
                 续费与到期提醒
               </h2>
-              <span className="font-mono-num text-[12px] text-[#555a66]">{cycleMonth}</span>
+              <span className="font-mono-num text-[12px] text-[#434a59]">{cycleMonth}</span>
             </div>
 
             {renewalQueue.length === 0 ? (
-              <div className="py-8 text-center text-[12.5px] text-[#555a66]">暂无已登记到期日的主机</div>
+              <div className="py-8 text-center text-[12.5px] text-[#434a59]">暂无已登记到期日的主机</div>
             ) : (
               <div className="mt-3.5 space-y-1.5" onMouseLeave={() => setHoveredNodeId(null)}>
                 {renewalQueue.map((item) => {
@@ -211,7 +211,7 @@ export function BillingView({
                           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
                           <span className="truncate">{item.node.name}</span>
                         </div>
-                        <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#556070]">
+                        <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[#414d61]">
                           <span className="font-mono-num">{item.node.expireDate}</span>
                           <span
                             className={
@@ -219,7 +219,7 @@ export function BillingView({
                                 ? "font-medium text-[#156230]"
                                 : urgent
                                   ? "font-semibold text-[#9a4500]"
-                                  : "text-[#556070]"
+                                  : "text-[#414d61]"
                             }
                           >
                             {item.node.autoRenew ? "自动续费" : "需手动续费"}
@@ -231,7 +231,7 @@ export function BillingView({
                           className={`apple-nums rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${
                             urgent
                               ? "bg-[#FF9500]/16 text-[#9a4500]"
-                              : "bg-white/75 text-[#4c5565]"
+                              : "bg-white/75 text-[#3f4859]"
                           }`}
                         >
                           {item.days !== null && item.days <= 0 ? "已到期" : `余 ${item.days} 天`}
@@ -265,7 +265,7 @@ export function BillingView({
             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
               资产与续费台账
             </h2>
-            <p className="mt-0.5 text-[12.5px] text-[#4c515c]">
+            <p className="mt-0.5 text-[12.5px] text-[#3d4350]">
               所有 VPS 规格、原价周期、月度流量与到期状态汇总
             </p>
           </div>
@@ -275,7 +275,7 @@ export function BillingView({
               onClick={() => setSortBy(sortBy === "expiry" ? "cost" : "expiry")}
               className="liquid-btn inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12px] font-medium sm:min-h-[30px]"
             >
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#555a66]" />
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#434a59]" />
               {sortBy === "expiry" ? "按到期时间" : "按折合月费"}
             </button>
           </div>
@@ -283,7 +283,7 @@ export function BillingView({
 
         <div className="overflow-x-auto" onMouseLeave={() => setHoveredNodeId(null)}>
           <table className="w-full text-left text-[12.5px]">
-            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#556070]">
+            <thead className="bg-[#0f172a]/[0.03] text-[12px] text-[#414d61]">
               <tr>
                 <th className="rounded-l-[10px] px-3 py-2.5 font-medium">主机 / 服务商</th>
                 <th className="px-3 py-2.5 font-medium">规格</th>
@@ -313,28 +313,28 @@ export function BillingView({
                         <div className="font-semibold text-[#1d1d1f] hover:text-[#0058c4]">
                           {node.flag} {node.name}
                         </div>
-                        <div className="text-[12px] text-[#555a66]">
+                        <div className="text-[12px] text-[#434a59]">
                           {node.provider || node.region} {node.ip && `· ${node.ip}`}
                         </div>
                       </button>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3.5 font-mono-num text-[12px] text-[#4c515c]">
+                    <td className="whitespace-nowrap px-3 py-3.5 font-mono-num text-[12px] text-[#3d4350]">
                       {node.cpuCores || "—"}C / {formatBytes(node.memTotal, 0)} / {formatBytes(node.diskTotal, 0)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3.5 apple-nums text-[#4c515c]">
+                    <td className="whitespace-nowrap px-3 py-3.5 apple-nums text-[#3d4350]">
                       {node.price > 0 ? (
                         <>
                           {formatCurrency(node.price, node.currency)}
-                          <span className="ml-1 text-[11.5px] text-[#555a66]">/ {cycleLabel(node.billingCycle)}</span>
+                          <span className="ml-1 text-[11.5px] text-[#434a59]">/ {cycleLabel(node.billingCycle)}</span>
                         </>
                       ) : (
-                        <span className="text-[#555a66]">—</span>
+                        <span className="text-[#434a59]">—</span>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3.5 font-mono-num font-semibold text-[#1d1d1f]">
                       {formatCurrency(monthly, displayCurrency)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3.5 apple-nums text-[#4c515c]">
+                    <td className="whitespace-nowrap px-3 py-3.5 apple-nums text-[#3d4350]">
                       {formatBytes(node.trafficUsedBytes, 1, node.trafficUnitBase === 1000 ? 1000 : 1024)} / {node.trafficLimitGb} GB
                     </td>
                     <td className="whitespace-nowrap px-3 py-3.5 apple-nums">
@@ -344,7 +344,7 @@ export function BillingView({
                           {days !== null && (
                             <span
                               className={`whitespace-nowrap text-[12px] font-semibold ${
-                                days <= 10 ? "text-[#9a4500]" : "text-[#555a66]"
+                                days <= 10 ? "text-[#9a4500]" : "text-[#434a59]"
                               }`}
                             >
                               {days <= 0 ? "已到期" : `余 ${days} 天`}
@@ -352,7 +352,7 @@ export function BillingView({
                           )}
                         </div>
                       ) : (
-                        <span className="text-[#555a66]">—</span>
+                        <span className="text-[#434a59]">—</span>
                       )}
                     </td>
                     <td className="px-3 py-3.5">
@@ -363,7 +363,7 @@ export function BillingView({
                           </span>
                         )}
                         {node.notes && (
-                          <span className="max-w-[180px] text-[12px] leading-snug text-[#4c515c]" title={node.notes}>
+                          <span className="max-w-[180px] text-[12px] leading-snug text-[#3d4350]" title={node.notes}>
                             {node.notes}
                           </span>
                         )}
@@ -387,7 +387,7 @@ export function BillingView({
                             onClick={() => onEditNode(node)}
                             className="liquid-btn inline-flex min-h-[34px] items-center gap-1 rounded-full px-3 text-[12px] font-medium"
                           >
-                            <Pencil className="h-3.5 w-3.5 text-[#4c515c]" /> 编辑
+                            <Pencil className="h-3.5 w-3.5 text-[#3d4350]" /> 编辑
                           </button>
                         </div>
                       </td>

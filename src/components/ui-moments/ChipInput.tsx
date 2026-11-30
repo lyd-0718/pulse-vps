@@ -107,7 +107,7 @@ export function ChipInput({
         aria-label={ariaLabel}
         enterKeyHint="done"
         maxLength={18}
-        className="min-w-[84px] flex-1 bg-transparent px-1 py-0.5 text-[14px] text-[#1d1d1f] outline-none placeholder:text-[#555a66] sm:text-[13px]"
+        className="min-w-[84px] flex-1 bg-transparent px-1 py-0.5 text-[14px] text-[#1d1d1f] outline-none placeholder:text-[#434a59] sm:text-[13px]"
       />
     </div>
   );

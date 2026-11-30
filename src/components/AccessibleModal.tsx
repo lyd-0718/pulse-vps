@@ -173,13 +173,13 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onClose}
             aria-label="关闭确认窗口"
-            className="liquid-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#4c515c] disabled:opacity-50"
+            className="liquid-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#3d4350] disabled:opacity-50"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <p className="mt-3 text-[13px] leading-relaxed text-[#4c515c]">{state.description}</p>
+        <p className="mt-3 text-[13px] leading-relaxed text-[#3d4350]">{state.description}</p>
 
         {error && (
           <div

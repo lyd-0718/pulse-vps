@@ -110,7 +110,7 @@ export function GlassSelect({
         <span className="truncate">{selected?.label ?? ""}</span>
         <ChevronDown
           aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 text-[#4c515c] transition-transform duration-200 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[#3d4350] transition-transform duration-200 ${
             open ? "rotate-180 text-[#0058c4]" : ""
           }`}
         />

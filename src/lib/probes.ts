@@ -65,6 +65,6 @@ export function carrierBadgeClasses(carrier: ProbeCarrier): string {
     case "cm":
       return "bg-[#34C759]/[0.12] text-[#156230]";
     default:
-      return "bg-[#1d1d1f]/[0.07] text-[#4c515c]";
+      return "bg-[#1d1d1f]/[0.07] text-[#3d4350]";
   }
 }

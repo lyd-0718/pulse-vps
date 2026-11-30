@@ -156,7 +156,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
           <div className="flex min-w-0 items-center gap-1.5 truncate">
             <span
               className={`apple-nums font-medium ${
-                !node.online ? "text-[#c41e14]" : "text-[#4c5565]"
+                !node.online ? "text-[#c41e14]" : "text-[#3f4859]"
               }`}
             >
               {node.online ? shortUptimeDays(node.uptime) : `离线 · ${formatRelativeTime(node.lastSeenAt)}`}
@@ -164,7 +164,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
             {priceTag && (
               <>
                 <span aria-hidden="true" className="text-[#94a3b8]">·</span>
-                <span className="apple-nums font-medium text-[#4c5565]">{priceTag}</span>
+                <span className="apple-nums font-medium text-[#3f4859]">{priceTag}</span>
               </>
             )}
           </div>
@@ -205,8 +205,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         {/* CPU */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#4c5565]">
-              <Cpu className="h-3.5 w-3.5 text-[#64748b]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4859]">
+              <Cpu className="h-3.5 w-3.5 text-[#56637a]" aria-hidden="true" />
               CPU
             </span>
             <span className="font-mono-num font-semibold text-[#111827]">
@@ -222,7 +222,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               }}
             />
           </div>
-          <div className="font-mono-num mt-1 truncate text-[11px] text-[#556070]">
+          <div className="font-mono-num mt-1 truncate text-[11px] text-[#414d61]">
             {node.online
               ? `${node.load1.toFixed(2)}, ${node.load5.toFixed(2)}, ${node.load15.toFixed(2)}`
               : "未连接"}
@@ -232,8 +232,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         {/* Memory */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#4c5565]">
-              <MemoryStick className="h-3.5 w-3.5 text-[#64748b]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4859]">
+              <MemoryStick className="h-3.5 w-3.5 text-[#56637a]" aria-hidden="true" />
               内存
             </span>
             <span className="font-mono-num font-semibold text-[#111827]">
@@ -249,7 +249,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               }}
             />
           </div>
-          <div className="font-mono-num mt-1 truncate text-[11px] text-[#556070]">
+          <div className="font-mono-num mt-1 truncate text-[11px] text-[#414d61]">
             {node.online && node.memTotal > 0
               ? `${formatBytes(node.memUsed, 1)} / ${formatBytes(node.memTotal, 1)}`
               : "—"}
@@ -259,8 +259,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         {/* Disk */}
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#4c5565]">
-              <HardDrive className="h-3.5 w-3.5 text-[#64748b]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4859]">
+              <HardDrive className="h-3.5 w-3.5 text-[#56637a]" aria-hidden="true" />
               硬盘
             </span>
             <span className="font-mono-num font-semibold text-[#111827]">
@@ -276,7 +276,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               }}
             />
           </div>
-          <div className="font-mono-num mt-1 truncate text-[11px] text-[#556070]">
+          <div className="font-mono-num mt-1 truncate text-[11px] text-[#414d61]">
             {node.online && node.diskTotal > 0
               ? `${formatBytes(node.diskUsed, 1)} / ${formatBytes(node.diskTotal, 1)}`
               : "—"}
@@ -286,8 +286,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
         {/* Monthly Traffic */}
         <div className="min-w-0" title={`每月 ${node.trafficResetDay} 日重置 · ${unitBase} 进制`}>
           <div className="flex items-center justify-between gap-1 text-[12px]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#4c5565]">
-              <ArrowUpDown className="h-3.5 w-3.5 text-[#64748b]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#3f4859]">
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#56637a]" aria-hidden="true" />
               流量
             </span>
             <span
@@ -307,7 +307,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               }}
             />
           </div>
-          <div className="font-mono-num mt-1 truncate text-[11px] text-[#556070]">
+          <div className="font-mono-num mt-1 truncate text-[11px] text-[#414d61]">
             {formatBytes(node.trafficUsedBytes, 1, unitBase)} / {node.trafficLimitGb} GB
           </div>
         </div>
@@ -328,11 +328,11 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
 
         <div className="min-w-0 space-y-0.5 px-2">
           <div className="font-mono-num flex items-center gap-0.5 truncate font-medium text-[#111827]" title="本月已用出站">
-            <ArrowUp className="h-3 w-3 shrink-0 text-[#64748b]" aria-hidden="true" />
+            <ArrowUp className="h-3 w-3 shrink-0 text-[#56637a]" aria-hidden="true" />
             <span className="truncate">{formatBytes(node.trafficTxCycle, 1, unitBase)}</span>
           </div>
-          <div className="font-mono-num flex items-center gap-0.5 truncate text-[#4c5565]" title="本月已用入站">
-            <ArrowDown className="h-3 w-3 shrink-0 text-[#64748b]" aria-hidden="true" />
+          <div className="font-mono-num flex items-center gap-0.5 truncate text-[#3f4859]" title="本月已用入站">
+            <ArrowDown className="h-3 w-3 shrink-0 text-[#56637a]" aria-hidden="true" />
             <span className="truncate">{formatBytes(node.trafficRxCycle, 1, unitBase)}</span>
           </div>
         </div>
@@ -346,16 +346,16 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
             }`}
             title={node.expireDate ? `到期日 ${node.expireDate}` : "未配置到期日"}
           >
-            <CalendarDays className="h-3 w-3 shrink-0 text-[#64748b]" aria-hidden="true" />
+            <CalendarDays className="h-3 w-3 shrink-0 text-[#56637a]" aria-hidden="true" />
             <span className="truncate">
               {expireDays === null ? "长期" : expireDays <= 0 ? "已到期" : `剩余 ${expireDays} 天`}
             </span>
           </div>
           <div
-            className="apple-nums flex items-center gap-0.5 truncate text-[#4c5565]"
+            className="apple-nums flex items-center gap-0.5 truncate text-[#3f4859]"
             title={`每月 ${node.trafficResetDay} 日重置流量周期`}
           >
-            <RefreshCw className="h-2.5 w-2.5 shrink-0 text-[#64748b]" aria-hidden="true" />
+            <RefreshCw className="h-2.5 w-2.5 shrink-0 text-[#56637a]" aria-hidden="true" />
             <span className="truncate">{node.trafficResetDay} 日重置</span>
           </div>
         </div>
@@ -365,7 +365,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
       <div className="grid grid-cols-2 gap-2.5">
         {/* Latency Box */}
         <div className="liquid-inset rounded-[11px] px-2.5 py-2">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#556070]">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#414d61]">
             <span>延迟</span>
             <span>三网</span>
           </div>
@@ -373,7 +373,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
             {carrierRows.map((row) => (
               <div key={`lat-${row.id}`}>
                 <div className="flex items-center justify-between gap-1 text-[11.5px]">
-                  <span className="inline-flex items-center gap-1.5 text-[#4c5565]">
+                  <span className="inline-flex items-center gap-1.5 text-[#3f4859]">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full"
@@ -406,7 +406,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
 
         {/* Packet Loss Box */}
         <div className="liquid-inset rounded-[11px] px-2.5 py-2">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#556070]">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#414d61]">
             <span>丢包</span>
             <span>三网</span>
           </div>
@@ -414,7 +414,7 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
             {carrierRows.map((row) => (
               <div key={`loss-${row.id}`}>
                 <div className="flex items-center justify-between gap-1 text-[11.5px]">
-                  <span className="inline-flex items-center gap-1.5 text-[#4c5565]">
+                  <span className="inline-flex items-center gap-1.5 text-[#3f4859]">
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full"
