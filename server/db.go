@@ -21,6 +21,8 @@ const (
 
 type Store struct {
 	db *sql.DB
+	// Last sampler tick at which every healthy host was silent at once (see SampleNodeAvailability)
+	fleetSilentAt int64
 }
 
 func OpenStore(dbPath string) (*Store, error) {
@@ -189,7 +191,7 @@ func (s *Store) migrate() error {
 	for _, q := range alterCols {
 		_, _ = s.db.Exec(q)
 	}
-	return nil
+	return s.migrateInsights()
 }
 
 func maskIP(ip string) string {
@@ -541,7 +543,9 @@ func (s *Store) GetNodeByTokenHash(hash string) (*nodeRow, error) {
 }
 
 func (s *Store) ListProbeTargets() ([]ProbeTargetDto, error) {
-	rows, err := s.db.Query("SELECT id, name, type, target, expected_status, enabled FROM probe_targets ORDER BY created_at ASC")
+	rows, err := s.db.Query(`SELECT id, name, type, target, expected_status, enabled,
+		COALESCE(cert_not_after, 0), COALESCE(cert_issuer, ''), COALESCE(cert_checked_at, 0), COALESCE(cert_error, '')
+		FROM probe_targets ORDER BY created_at ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +554,8 @@ func (s *Store) ListProbeTargets() ([]ProbeTargetDto, error) {
 	for rows.Next() {
 		var t ProbeTargetDto
 		var enabled int
-		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.Target, &t.ExpectedStatus, &enabled); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Type, &t.Target, &t.ExpectedStatus, &enabled,
+			&t.CertNotAfter, &t.CertIssuer, &t.CertCheckedAt, &t.CertError); err != nil {
 			return nil, err
 		}
 		t.Enabled = enabled == 1
@@ -603,7 +608,9 @@ func (s *Store) BuildBootstrap(authenticated bool) (BootstrapResponse, error) {
 	maskPrivate := !authenticated && settings.PublicAccess == "masked"
 	nodes := make([]NodeDto, 0, len(rawNodes))
 	for _, r := range rawNodes {
-		nodes = append(nodes, mapNodeRow(r, now, maskPrivate))
+		dto := mapNodeRow(r, now, maskPrivate)
+		s.attachForecast(&dto, now)
+		nodes = append(nodes, dto)
 	}
 
 	targets, err := s.ListProbeTargets()
@@ -788,11 +795,12 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 
 	rxCycle := node.trafficRxCycle
 	txCycle := node.trafficTxCycle
+	// Bytes counted since the previous report; also booked per calendar day for the traffic forecast.
+	var deltaRx, deltaTx int64
 	if node.trafficCycleKey != cycleKey {
 		rxCycle = 0
 		txCycle = 0
 	} else if node.lastSeenAt > 0 {
-		var deltaRx, deltaTx int64
 		if rawRx >= node.lastRawRx {
 			deltaRx = rawRx - node.lastRawRx
 		} else {
@@ -935,6 +943,19 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 		return err
 	}
 
+	if deltaRx > 0 || deltaTx > 0 {
+		if _, err = tx.Exec(
+			`INSERT INTO traffic_daily (node_id, day, rx_bytes, tx_bytes) VALUES (?, ?, ?, ?)
+			 ON CONFLICT(node_id, day) DO UPDATE SET
+				rx_bytes = rx_bytes + excluded.rx_bytes,
+				tx_bytes = tx_bytes + excluded.tx_bytes`,
+			node.id, dayKeyCST(now), deltaRx, deltaTx,
+		); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+	}
+
 	if shouldInsertHistory {
 		memPct := 0.0
 		if memTotal > 0 {
@@ -976,6 +997,7 @@ func (s *Store) PruneOldHistory() error {
 	if _, err := s.db.Exec("DELETE FROM edge_probe_history WHERE ts < ?", edgeCutoff); err != nil {
 		return err
 	}
+	s.pruneInsights(now)
 	_, _ = s.db.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
 	return nil
 }

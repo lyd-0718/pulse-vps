@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { Play, Plus, Trash2 } from "lucide-react";
-import type { EdgeProbeRecord, NodeDto, ProbeTargetDto } from "../../shared/types";
+import type { AvailabilityResponse, EdgeProbeRecord, NodeDto, ProbeTargetDto } from "../../shared/types";
+import { formatUptimePct, uptimePercent } from "../lib/insights";
+import { CertChip } from "./CertChip";
+import { UptimeBar, UptimeStripSkeleton } from "./UptimeBar";
 import { formatShortTime } from "../lib/format";
 import {
   CARRIER_FILTERS,
@@ -15,6 +18,8 @@ interface ProbesViewProps {
   nodes: NodeDto[];
   probeTargets: ProbeTargetDto[];
   edgeHistory: Record<string, EdgeProbeRecord[]>;
+  /** Per-day availability for all hosts and sites; null until the first read returns. */
+  availability: AvailabilityResponse | null;
   authenticated: boolean;
   runningProbes: boolean;
   onRunNow: () => void;
@@ -106,6 +111,7 @@ export function ProbesView({
   nodes,
   probeTargets,
   edgeHistory,
+  availability,
   authenticated,
   runningProbes,
   onRunNow,
@@ -116,6 +122,7 @@ export function ProbesView({
   const [hoveredCell, setHoveredCell] = useState<{ nodeId: string; targetId: string } | null>(null);
   const [carrierFilter, setCarrierFilter] = useState<"all" | ProbeCarrier>("all");
   const edgeTargets = probeTargets.filter((t) => t.type === "http_edge");
+  const certNow = Date.now();
   const nodeTargets = useMemo(
     () => probeTargets.filter((t) => t.type === "tcp_node" || t.type === "http_node"),
     [probeTargets],
@@ -231,6 +238,7 @@ export function ProbesView({
                   ? Math.round(okBars.reduce((acc, b) => acc + b.latencyMs, 0) / okBars.length)
                   : 0;
               const isHealthy = !latest || latest.ok;
+              const daySeries = availability?.series.find((s) => s.kind === "site" && s.id === target.id);
 
               return (
                 <div
@@ -254,6 +262,9 @@ export function ProbesView({
                       </div>
                       <div className="mt-0.5 truncate font-mono-num text-[12px] text-[#434a59]">
                         {target.target}
+                      </div>
+                      <div className="mt-1.5 empty:hidden">
+                        <CertChip target={target} now={certNow} />
                       </div>
                     </div>
 
@@ -281,6 +292,28 @@ export function ProbesView({
                   </div>
 
                   <WaveUptimeBars bars={bars} targetName={target.name} />
+
+                  {/* The longer view: one small bar per day */}
+                  <div className="mt-3 flex items-center gap-2.5">
+                    <span className="shrink-0 text-[11.5px] font-medium text-[#3f4859]">近 90 天</span>
+                    <div className="min-w-0 flex-1">
+                      {availability ? (
+                        <UptimeBar
+                          compact
+                          height={14}
+                          dayKeys={availability.days}
+                          series={daySeries}
+                          label={target.name}
+                          now={availability.serverTime}
+                        />
+                      ) : (
+                        <UptimeStripSkeleton />
+                      )}
+                    </div>
+                    <span className="apple-nums w-[46px] shrink-0 text-right text-[11.5px] font-semibold text-[#111827]">
+                      {formatUptimePct(daySeries ? uptimePercent(daySeries.days) : null)}
+                    </span>
+                  </div>
                 </div>
               );
             })

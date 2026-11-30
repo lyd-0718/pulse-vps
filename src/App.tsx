@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import type {
+  AvailabilityResponse,
   BootstrapResponse,
   CurrencyCode,
   NodeDto,
@@ -130,6 +131,8 @@ export function App() {
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
   const [runningProbes, setRunningProbes] = useState(false);
   const [rotatingToken, setRotatingToken] = useState(false);
+
+  const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
 
   const [toast, setToast] = useState<{ text: string; tone: "normal" | "error" } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -333,6 +336,22 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [loginOpen, nodeFormOpen, probeModalOpen, installModal, confirmState, selectedNodeId, tab, navigateTab, loadLive]);
+
+  // Per-day availability changes slowly and is a heavier read than the live feed, so it is fetched
+  // on its own and refreshed every five minutes. Host cards, host pages and site rows draw it.
+  const loadAvailability = useCallback(async () => {
+    try {
+      setAvailability(await api.fetchAvailability(90));
+    } catch {
+      // The strips keep their last data (or stay as placeholders); the next refresh tries again.
+    }
+  }, []);
+  useEffect(() => {
+    if (!canStreamLive) return;
+    void loadAvailability();
+    const id = window.setInterval(() => void loadAvailability(), 5 * 60_000);
+    return () => window.clearInterval(id);
+  }, [canStreamLive, loadAvailability]);
 
   const activeData: BootstrapResponse = liveData ?? {
     settings: {
@@ -843,6 +862,8 @@ export function App() {
         ) : selectedNode ? (
           <NodeDetailPage
             node={selectedNode}
+            availability={availability}
+            now={activeData.serverTime || Date.now()}
             authenticated={activeData.authenticated}
             onEdit={(n) => {
               setEditingNode(n);
@@ -1021,6 +1042,7 @@ export function App() {
                       <NodeCard
                         key={node.id}
                         node={node}
+                        availability={availability}
                         onSelect={(n) => openNodePage(n.id)}
                       />
                     ))}
@@ -1112,6 +1134,7 @@ export function App() {
                 nodes={activeData.nodes}
                 probeTargets={activeData.probeTargets}
                 edgeHistory={activeData.edgeProbeHistory}
+                availability={availability}
                 authenticated={activeData.authenticated}
                 runningProbes={runningProbes}
                 onRunNow={handleRunProbes}

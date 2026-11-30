@@ -93,6 +93,22 @@ export interface NodeDto {
   autoRenew: boolean;
   renewUrl?: string;
   notes: string;
+  /** Where this cycle's usage is heading; absent in the first hours of a cycle. */
+  trafficForecast?: TrafficForecast;
+}
+
+export interface TrafficForecast {
+  /** Estimated usage per day, by the host's counting mode. */
+  dailyBytes: number;
+  /** recent = average of the last full days; cycle = average since the cycle began. */
+  basis: "recent" | "cycle";
+  basisDays: number;
+  /** Expected usage when the cycle ends. */
+  projectedBytes: number;
+  /** When the quota runs out, if that is before the cycle ends. */
+  exhaustAt?: number;
+  cycleStart: number;
+  cycleEnd: number;
 }
 
 export interface NodeUpsertPayload extends Partial<NodeDto> {
@@ -128,6 +144,39 @@ export interface ProbeTargetDto {
   target: string;
   expectedStatus: number;
   enabled: boolean;
+  /** TLS certificate of an https target, read while probing it. */
+  certNotAfter?: number;
+  certIssuer?: string;
+  certCheckedAt?: number;
+  /** Set when the certificate itself is why the last request failed. */
+  certError?: string;
+}
+
+/** One calendar day (UTC+8) of availability: seconds seen up and seconds seen down. */
+export interface AvailabilityDay {
+  u: number;
+  d: number;
+}
+
+export interface AvailabilityIncident {
+  s: number;
+  /** 0 while still ongoing. */
+  e: number;
+}
+
+export interface AvailabilitySeries {
+  kind: "node" | "site";
+  id: string;
+  /** Aligned with AvailabilityResponse.days; null means nothing was recorded that day. */
+  days: Array<AvailabilityDay | null>;
+  incidents: AvailabilityIncident[];
+}
+
+export interface AvailabilityResponse {
+  /** Day keys (YYYY-MM-DD, UTC+8), oldest first. */
+  days: string[];
+  series: AvailabilitySeries[];
+  serverTime: number;
 }
 
 export interface EdgeProbeRecord {

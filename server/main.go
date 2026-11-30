@@ -154,6 +154,25 @@ func (srv *Server) routes() http.Handler {
 		writeJSON(w, http.StatusOK, data)
 	})
 
+	mux.HandleFunc("GET /api/availability", func(w http.ResponseWriter, r *http.Request) {
+		settings, err := srv.store.ReadSettings(false)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if settings.PublicAccess == "private" && !srv.isAdmin(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			return
+		}
+		days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+		resp, err := srv.store.GetAvailability(days)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
+	})
+
 	mux.HandleFunc("GET /api/nodes/{id}/history", func(w http.ResponseWriter, r *http.Request) {
 		settings, err := srv.store.ReadSettings(false)
 		if err != nil {
@@ -804,6 +823,28 @@ func main() {
 			select {
 			case <-ticker.C:
 				alerts.Evaluate(ctx)
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	// Background loop 4: host availability sampler. It waits a minute after start so hosts that were
+	// merely unable to report while this server was down are not booked as outages.
+	go func() {
+		select {
+		case <-time.After(60 * time.Second):
+		case <-ctx.Done():
+			return
+		}
+		ticker := time.NewTicker(nodeSampleSecs * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if err := store.SampleNodeAvailability(time.Now().UnixMilli()); err != nil {
+					log.Printf("availability sample error: %v", err)
+				}
 			case <-ctx.Done():
 				return
 			}

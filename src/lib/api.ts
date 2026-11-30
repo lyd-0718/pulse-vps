@@ -1,4 +1,5 @@
 import type {
+  AvailabilityResponse,
   BootstrapResponse,
   HistoryPoint,
   NodeDto,
@@ -116,6 +117,10 @@ export function fetchNodeHistory(
   range: "1h" | "6h" | "24h" | "7d" | "30d",
 ): Promise<{ nodeId: string; range: string; points: HistoryPoint[] }> {
   return request(`/api/nodes/${encodeURIComponent(nodeId)}/history?range=${range}`);
+}
+
+export function fetchAvailability(days = 90): Promise<AvailabilityResponse> {
+  return request(`/api/availability?days=${days}`);
 }
 
 export function createNode(payload: NodeUpsertPayload): Promise<{ node: NodeDto; rawToken: string }> {

@@ -82,6 +82,7 @@ type NodeDto struct {
 	AutoRenew       bool              `json:"autoRenew"`
 	RenewURL        string            `json:"renewUrl,omitempty"`
 	Notes           string            `json:"notes"`
+	TrafficForecast *TrafficForecast  `json:"trafficForecast,omitempty"`
 }
 
 type NodeUpsertPayload struct {
@@ -135,6 +136,11 @@ type ProbeTargetDto struct {
 	Target         string `json:"target"`
 	ExpectedStatus int    `json:"expectedStatus"`
 	Enabled        bool   `json:"enabled"`
+	// TLS certificate of an https target, read while probing it (0 / empty until first seen)
+	CertNotAfter  int64  `json:"certNotAfter,omitempty"`
+	CertIssuer    string `json:"certIssuer,omitempty"`
+	CertCheckedAt int64  `json:"certCheckedAt,omitempty"`
+	CertError     string `json:"certError,omitempty"`
 }
 
 type EdgeProbeRecord struct {
@@ -146,15 +152,15 @@ type EdgeProbeRecord struct {
 }
 
 type AlertConfig struct {
-	Enabled         bool   `json:"enabled"`
-	Channel         string `json:"channel"` // telegram | feishu | webhook
-	WebhookURL      string `json:"webhookUrl"`
-	TelegramToken   string `json:"telegramToken"`
-	TelegramChatID  string `json:"telegramChatId"`
-	TrafficWarnPct  int    `json:"trafficWarnPct"`
-	ExpireWarnDays  int    `json:"expireWarnDays"`
-	NotifyOffline   bool   `json:"notifyOffline"`
-	NotifyEdgeDown  bool   `json:"notifyEdgeDown"`
+	Enabled        bool   `json:"enabled"`
+	Channel        string `json:"channel"` // telegram | feishu | webhook
+	WebhookURL     string `json:"webhookUrl"`
+	TelegramToken  string `json:"telegramToken"`
+	TelegramChatID string `json:"telegramChatId"`
+	TrafficWarnPct int    `json:"trafficWarnPct"`
+	ExpireWarnDays int    `json:"expireWarnDays"`
+	NotifyOffline  bool   `json:"notifyOffline"`
+	NotifyEdgeDown bool   `json:"notifyEdgeDown"`
 }
 
 type SettingsDto struct {

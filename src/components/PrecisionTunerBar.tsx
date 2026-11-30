@@ -10,6 +10,8 @@ interface PrecisionTunerBarProps {
   limitGb: number;
   unitBase?: TrafficUnitBase;
   warning?: boolean;
+  /** Forecast share of the quota at the end of the cycle; ticks up to it are tinted as "expected". */
+  projectedPercent?: number | null;
 }
 
 /**
@@ -24,12 +26,16 @@ export function PrecisionTunerBar({
   limitGb,
   unitBase = 1024,
   warning = false,
+  projectedPercent = null,
 }: PrecisionTunerBarProps) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const ticks = 42;
   const clamped = Math.max(0, Math.min(100, percent));
   const activeCount = Math.round((clamped / 100) * ticks);
   const rxCount = Math.round((Math.min(100, rxPercent) / 100) * ticks);
+  const projectedCount =
+    projectedPercent === null ? 0 : Math.round((Math.max(0, Math.min(100, projectedPercent)) / 100) * ticks);
+  const overQuota = projectedPercent !== null && projectedPercent >= 100;
 
   const inspectedGb = activeIdx !== null ? Math.round(((activeIdx + 1) / ticks) * limitGb) : null;
 
@@ -85,6 +91,9 @@ export function PrecisionTunerBar({
             } else {
               color = idx < rxCount ? "#007AFF" : "#38BDF8";
             }
+          } else if (idx < projectedCount) {
+            // Not used yet, but expected to be by the end of the cycle
+            color = overQuota ? "rgba(255, 59, 48, 0.42)" : "rgba(0, 122, 255, 0.34)";
           } else if (wave > 0.45) {
             color = "rgba(29, 29, 31, 0.38)";
           }

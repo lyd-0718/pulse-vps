@@ -9,8 +9,9 @@ import {
   HardDrive,
   MemoryStick,
   RefreshCw,
+  TrendingUp,
 } from "lucide-react";
-import type { NodeDto, NodeProbeResult } from "../../shared/types";
+import type { AvailabilityResponse, NodeDto, NodeProbeResult } from "../../shared/types";
 import {
   cycleLabel,
   daysUntil,
@@ -21,10 +22,14 @@ import {
   formatSpeedBits,
   gbToBytes,
 } from "../lib/format";
+import { describeForecast, FORECAST_TEXT_CLASS, formatUptimePct, uptimePercent } from "../lib/insights";
+import { UptimeBar, UptimeStripSkeleton } from "./UptimeBar";
 import { classifyProbe, type ProbeCarrier } from "../lib/probes";
 
 interface NodeCardProps {
   node: NodeDto;
+  /** Per-day availability for all hosts; null until the first read returns. */
+  availability: AvailabilityResponse | null;
   onSelect: (node: NodeDto) => void;
 }
 
@@ -70,7 +75,10 @@ function lossSegColor(p: NodeProbeResult): string {
   return "#16a34a";
 }
 
-export function NodeCard({ node, onSelect }: NodeCardProps) {
+/** Days drawn in the card's availability strip. */
+const CARD_UPTIME_DAYS = 30;
+
+export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
   const [speedUnit, setSpeedUnit] = useState<"bytes" | "bits">("bytes");
 
   const unitBase = node.trafficUnitBase === 1000 ? 1000 : 1024;
@@ -81,6 +89,8 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
     trafficLimitBytes > 0 ? Math.min(100, (node.trafficUsedBytes / trafficLimitBytes) * 100) : 0;
 
   const expireDays = daysUntil(node.expireDate);
+  const forecast = describeForecast(node, Date.now());
+  const uptimeSeries = availability?.series.find((s) => s.kind === "node" && s.id === node.id);
   const isWarning = node.online && (node.cpuUsage >= 85 || memPct >= 90 || trafficPct >= 85);
   const statusColor = !node.online ? "#dc2626" : isWarning ? "#d97706" : "#16a34a";
 
@@ -298,9 +308,21 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
               {trafficPct.toFixed(1)}%
             </span>
           </div>
-          <div className="liquid-track mt-1.5 h-[6px] w-full overflow-hidden rounded-full">
+          <div className="liquid-track relative mt-1.5 h-[6px] w-full overflow-hidden rounded-full">
+            {/* Lighter extension: where usage is expected to be when the cycle ends */}
+            {forecast && forecast.projectedPct !== null && forecast.projectedPct > trafficPct && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-y-0 left-0 rounded-full"
+                style={{
+                  width: `${Math.min(100, forecast.projectedPct)}%`,
+                  backgroundColor:
+                    forecast.level === "ok" ? "rgba(79, 70, 229, 0.26)" : forecast.level === "warn" ? "rgba(217, 119, 6, 0.36)" : "rgba(220, 38, 38, 0.36)",
+                }}
+              />
+            )}
             <div
-              className="meter-fill h-full rounded-full transition-all duration-300"
+              className="meter-fill relative h-full rounded-full transition-all duration-300"
               style={{
                 width: `${Math.max(2, trafficPct)}%`,
                 backgroundColor: trafficPct >= 85 ? "#d97706" : "#4f46e5",
@@ -310,6 +332,15 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
           <div className="font-mono-num mt-1 truncate text-[11px] text-[#414d61]">
             {formatBytes(node.trafficUsedBytes, 1, unitBase)} / {node.trafficLimitGb} GB
           </div>
+          {forecast && (
+            <div
+              className={`apple-nums mt-0.5 flex items-center gap-1 text-[11px] ${FORECAST_TEXT_CLASS[forecast.level]}`}
+              title={forecast.detail}
+            >
+              <TrendingUp className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{forecast.headline}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -448,6 +479,32 @@ export function NodeCard({ node, onSelect }: NodeCardProps) {
             ))}
           </div>
         </div>
+      </div>
+
+      {/* Row 5: availability, one small bar per day */}
+      <div className="flex items-center gap-2.5">
+        <span className="shrink-0 text-[11.5px] font-medium text-[#3f4859]">可用</span>
+        <div className="min-w-0 flex-1">
+          {availability ? (
+            <UptimeBar
+              compact
+              height={14}
+              days={CARD_UPTIME_DAYS}
+              dayKeys={availability.days}
+              series={uptimeSeries}
+              label={node.name}
+              now={availability.serverTime}
+            />
+          ) : (
+            <UptimeStripSkeleton />
+          )}
+        </div>
+        <span
+          className="apple-nums w-[46px] shrink-0 text-right text-[11.5px] font-semibold text-[#111827]"
+          title={`近 ${CARD_UPTIME_DAYS} 天可用率`}
+        >
+          {formatUptimePct(uptimeSeries ? uptimePercent(uptimeSeries.days.slice(-CARD_UPTIME_DAYS)) : null)}
+        </span>
       </div>
     </article>
   );

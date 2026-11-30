@@ -24,12 +24,12 @@ func RunEdgeProbes(ctx context.Context, store *Store, alerts *AlertEngine) (int,
 		return 0, nil
 	}
 
-	client := &http.Client{Timeout: 8 * time.Second}
 	now := time.Now().UnixMilli()
 
 	type outcome struct {
 		target ProbeTargetDto
 		rec    EdgeProbeRecord
+		cert   certInfo
 	}
 	results := make([]outcome, len(edgeTargets))
 	var wg sync.WaitGroup
@@ -37,6 +37,8 @@ func RunEdgeProbes(ctx context.Context, store *Store, alerts *AlertEngine) (int,
 		wg.Add(1)
 		go func(idx int, t ProbeTargetDto) {
 			defer wg.Done()
+			client, leafCert, closeConns := newProbeClient()
+			defer closeConns()
 			started := time.Now()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.Target, nil)
 			if err != nil {
@@ -54,8 +56,19 @@ func RunEdgeProbes(ctx context.Context, store *Store, alerts *AlertEngine) (int,
 				if len(msg) > 120 {
 					msg = msg[:120]
 				}
-				results[idx] = outcome{target: t, rec: EdgeProbeRecord{Ts: now, OK: false, LatencyMs: lat, Error: msg}}
+				// If the certificate is what failed, read it unverified once to learn its expiry date.
+				info := certInfo{problem: certProblem(err)}
+				if info.problem != "" {
+					if leaf := fetchLeafCertificate(ctx, t.Target); leaf != nil {
+						info.notAfter, info.issuer = leaf.NotAfter.UnixMilli(), describeIssuer(leaf)
+					}
+				}
+				results[idx] = outcome{target: t, rec: EdgeProbeRecord{Ts: now, OK: false, LatencyMs: lat, Error: msg}, cert: info}
 				return
+			}
+			var info certInfo
+			if leaf := leafCert(); leaf != nil {
+				info.notAfter, info.issuer = leaf.NotAfter.UnixMilli(), describeIssuer(leaf)
 			}
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			_ = resp.Body.Close()
@@ -70,10 +83,18 @@ func RunEdgeProbes(ctx context.Context, store *Store, alerts *AlertEngine) (int,
 			results[idx] = outcome{
 				target: t,
 				rec:    EdgeProbeRecord{Ts: now, OK: ok, StatusCode: resp.StatusCode, LatencyMs: lat, Error: errStr},
+				cert:   info,
 			}
 		}(i, target)
 	}
 	wg.Wait()
+
+	// Availability is booked before the new rows are stored: each sample stands for the time since
+	// the previous probe of the same target.
+	for _, r := range results {
+		store.RecordSiteSample(r.target.ID, r.rec.Ts, r.rec.OK)
+		store.saveCertificate(r.target.ID, now, r.cert)
+	}
 
 	tx, err := store.db.Begin()
 	if err != nil {
