@@ -191,14 +191,6 @@
     will-change: transform;
   }
 
-  /* Liquid Glass body used by the brand mark: same recipe, clipped to the prism by the component */
-  .liquid-lens-body {
-    background: rgba(255, 255, 255, 0.05);
-    -webkit-backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
-    backdrop-filter: blur(1.5px) saturate(180%) brightness(1.06);
-    backdrop-filter: url(#liquid-lens) blur(1px) saturate(180%) brightness(1.06);
-  }
-
   /* Borderless Soft Tonal Band */
   .liquid-band {
     background: rgba(15, 23, 42, 0.025);

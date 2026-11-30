@@ -1,26 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="tint" x1="12" y1="12" x2="52" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#4F7FD0" stop-opacity="0.95"/>
-      <stop offset="0.55" stop-color="#8FB2EA" stop-opacity="0.92"/>
-      <stop offset="1" stop-color="#FFD08A" stop-opacity="0.95"/>
-    </linearGradient>
-    <radialGradient id="shade" cx="43" cy="49" r="26" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1E2F5C" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#1E2F5C" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glow" cx="29" cy="20" r="22" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.8"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="rim" x1="14" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.75"/>
+    <linearGradient id="tube" x1="14" y1="54" x2="48" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2E55AC"/>
+      <stop offset="0.5" stop-color="#5C88DC"/>
+      <stop offset="0.8" stop-color="#94B6F0"/>
+      <stop offset="1" stop-color="#FFBE57"/>
     </linearGradient>
   </defs>
-  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#tint)"/>
-  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#shade)"/>
-  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" fill="url(#glow)"/>
-  <path d="M27 18.7 Q32 10 37 18.7 L50 41.3 Q55 50 45 50 L19 50 Q9 50 14 41.3 Z" stroke="url(#rim)" stroke-width="1.6"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 51 V13 H33 a11.5 11.5 0 0 1 0 23 H20" stroke="url(#tube)" stroke-width="11.5"/>
+    <path d="M20 51 V13 H33 a11.5 11.5 0 0 1 0 23 H20" stroke="#16264E" stroke-opacity="0.16" stroke-width="2" transform="translate(2.8 3)"/>
+    <path d="M20 51 V13 H33 a11.5 11.5 0 0 1 0 23 H20" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="1.4" transform="translate(-2.7 -2.8)"/>
+  </g>
 </svg>
