@@ -9,6 +9,8 @@ import {
   CARRIER_FILTERS,
   carrierBadgeClasses,
   classifyProbe,
+  probeLatencyColor,
+  probeTextToneClass,
   type ProbeCarrier,
 } from "../lib/probes";
 import { LeafSegmentedControl } from "./ui-moments/LeafSegmentedControl";
@@ -57,7 +59,7 @@ function WaveUptimeBars({ bars, targetName }: { bars: EdgeProbeRecord[]; targetN
 
       <div
         role="img"
-        aria-label={`${targetName} 近 90 分钟可用性记录`}
+        aria-label={`${targetName} 近 90 分钟可用性记录，可用左右方向键查看采样`}
         tabIndex={0}
         onPointerMove={(e) => {
           if (e.pointerType === "mouse" || e.buttons > 0) {
@@ -66,8 +68,30 @@ function WaveUptimeBars({ bars, targetName }: { bars: EdgeProbeRecord[]; targetN
         }}
         onPointerDown={(e) => updateFromClientX(e.clientX, e.currentTarget.getBoundingClientRect())}
         onPointerLeave={() => setActiveIdx(null)}
-        onFocus={() => setActiveIdx(bars.length > 0 ? total - 1 : null)}
+        onFocus={() => setActiveIdx((prev) => prev ?? (bars.length > 0 ? total - 1 : null))}
         onBlur={() => setActiveIdx(null)}
+        onKeyDown={(e) => {
+          if (bars.length === 0) return;
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx((prev) => {
+              const cur = prev ?? total - 1;
+              return Math.min(total - 1, Math.max(offset, cur + (e.key === "ArrowLeft" ? -1 : 1)));
+            });
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx(offset);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx(total - 1);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            setActiveIdx(null);
+          }
+        }}
         className="flex h-7 cursor-crosshair items-end gap-[3px] rounded-sm"
       >
         {Array.from({ length: total }).map((_, idx) => {
@@ -183,7 +207,7 @@ export function ProbesView({
   return (
     <div className="space-y-6">
       {/* External Site Availability */}
-      <section className="liquid-glass rounded-[26px] p-5 sm:p-6">
+      <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
@@ -322,7 +346,7 @@ export function ProbesView({
       </section>
 
       {/* Multi-VPS Latency Matrix (routes as rows grouped by region, VPS hosts as columns) */}
-      <section className="liquid-glass rounded-[26px] p-5 sm:p-6">
+      <section className="liquid-glass rounded-[16px] p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
@@ -452,15 +476,9 @@ export function ProbesView({
                               </td>
                             );
                           }
-                          const dotColor = !res.ok
-                            ? "#FF3B30"
-                            : res.latencyMs <= 60
-                              ? "#34C759"
-                              : res.latencyMs <= 145
-                                ? "#007AFF"
-                                : "#FF9500";
+                          const dotColor = probeLatencyColor(res.ok, res.latencyMs);
                           const barWidth = res.ok
-                            ? Math.min(100, Math.max(8, (res.latencyMs / 250) * 100))
+                            ? Math.min(100, Math.max(8, (res.latencyMs / 260) * 100))
                             : 100;
 
                           return (
@@ -477,7 +495,7 @@ export function ProbesView({
                                   className="h-1.5 w-1.5 rounded-full"
                                   style={{ backgroundColor: dotColor }}
                                 />
-                                <span className={`font-medium ${!res.ok ? "text-[#c41e14]" : ""}`}>
+                                <span className={`font-medium ${probeTextToneClass(res.ok, res.latencyMs, res.lossPct)}`}>
                                   {res.ok ? `${res.latencyMs.toFixed(1)} ms` : "超时"}
                                 </span>
                                 {res.lossPct > 0 && (

@@ -27,12 +27,14 @@ import {
   daysUntil,
   formatBytes,
   formatCurrency,
+  formatRate,
   formatRelativeTime,
-  formatSpeed,
   formatUptime,
   gbToBytes,
   normalizeMonthlyAmount,
+  type SpeedUnit,
 } from "./lib/format";
+import { isNodeWarning } from "./lib/insights";
 import { ConfirmDialog, type ConfirmDialogState } from "./components/AccessibleModal";
 import { AmbientShader } from "./components/AmbientShader";
 import { BrandMark } from "./components/BrandMark";
@@ -117,6 +119,25 @@ export function App() {
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectSeq, setWsReconnectSeq] = useState(0);
   const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
+  const [speedUnit, setSpeedUnit] = useState<SpeedUnit>(() => {
+    try {
+      return localStorage.getItem("prism_speed_unit") === "bits" ? "bits" : "bytes";
+    } catch {
+      return "bytes";
+    }
+  });
+
+  const toggleSpeedUnit = useCallback(() => {
+    setSpeedUnit((prev) => {
+      const next: SpeedUnit = prev === "bytes" ? "bits" : "bytes";
+      try {
+        localStorage.setItem("prism_speed_unit", next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialRoute.nodeId);
   const [loginOpen, setLoginOpen] = useState(false);
@@ -321,7 +342,7 @@ export function App() {
         return;
       }
       if (e.key === "Escape" && selectedNodeId) {
-        setSelectedNodeId(null);
+        navigateTab(tab);
       } else if (e.key === "1") navigateTab("overview");
       else if (e.key === "2") navigateTab("probes");
       else if (e.key === "3") navigateTab("containers");
@@ -380,10 +401,7 @@ export function App() {
 
   const filteredNodes = useMemo(() => {
     return activeData.nodes.filter((n) => {
-      const memPct = n.memTotal > 0 ? (n.memUsed / n.memTotal) * 100 : 0;
-      const trafficLimitBytes = gbToBytes(n.trafficLimitGb, n.trafficUnitBase);
-      const trafficPct = trafficLimitBytes > 0 ? (n.trafficUsedBytes / trafficLimitBytes) * 100 : 0;
-      const isWarn = n.online && (n.cpuUsage >= 85 || memPct >= 90 || trafficPct >= 85);
+      const isWarn = isNodeWarning(n);
 
       if (statusFilter === "online" && !n.online) return false;
       if (statusFilter === "offline" && n.online) return false;
@@ -603,7 +621,9 @@ export function App() {
   };
 
   const allOnline = totalNodes > 0 && onlineNodes === totalNodes;
-  const fleetDotColor = totalNodes === 0 ? "#8e8e93" : allOnline ? "#34C759" : onlineNodes === 0 ? "#FF3B30" : "#FF9500";
+  const anyWarning = activeData.nodes.some(isNodeWarning);
+  const fleetDotColor =
+    totalNodes === 0 ? "#8e8e93" : onlineNodes === 0 ? "#FF3B30" : !allOnline || anyWarning ? "#FF9500" : "#34C759";
   const isAuthenticatedLive = Boolean(liveData?.authenticated);
 
   const handleGateLogin = async (e: React.FormEvent) => {
@@ -847,7 +867,7 @@ export function App() {
         )}
 
         {activeData.requiresAuth ? (
-          <div className="liquid-glass mx-auto my-12 max-w-md rounded-[28px] p-8 text-center">
+          <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
             <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
             <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">已开启私密访问</h2>
             <p className="mt-1 text-[13px] text-[#3d4350]">请登录管理员账号查看主机监控与账单信息。</p>
@@ -865,6 +885,8 @@ export function App() {
             availability={availability}
             now={activeData.serverTime || Date.now()}
             authenticated={activeData.authenticated}
+            speedUnit={speedUnit}
+            onToggleSpeedUnit={toggleSpeedUnit}
             onEdit={(n) => {
               setEditingNode(n);
               setNodeFormOpen(true);
@@ -892,8 +914,17 @@ export function App() {
 
                     <div className="flex items-baseline gap-2 whitespace-nowrap">
                       <span className="font-medium text-[#414d61]">带宽</span>
-                      <span className="font-mono-num text-[13.5px] font-semibold text-[#0058c4]">↓ {formatSpeed(totalRxSpeed)}</span>
-                      <span className="font-mono-num text-[13.5px] font-semibold text-[#156230]">↑ {formatSpeed(totalTxSpeed)}</span>
+                      <span className="font-mono-num text-[13.5px] font-semibold text-[#0058c4]">↓ {formatRate(totalRxSpeed, speedUnit)}</span>
+                      <span className="font-mono-num text-[13.5px] font-semibold text-[#156230]">↑ {formatRate(totalTxSpeed, speedUnit)}</span>
+                      <button
+                        type="button"
+                        onClick={toggleSpeedUnit}
+                        aria-label={`切换速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "MB/s"}`}
+                        title="点击全局切换 MB/s 与 Mbps"
+                        className="inline-flex h-5 items-center self-center rounded-[6px] bg-[#0f172a]/[0.06] px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] transition hover:bg-[#0f172a]/[0.10]"
+                      >
+                        {speedUnit === "bits" ? "bps" : "B/s"}
+                      </button>
                     </div>
 
                     <div className="flex items-baseline gap-1.5 whitespace-nowrap" title={edgeStatusLabel}>
@@ -1043,6 +1074,8 @@ export function App() {
                         key={node.id}
                         node={node}
                         availability={availability}
+                        speedUnit={speedUnit}
+                        onToggleSpeedUnit={toggleSpeedUnit}
                         onSelect={(n) => openNodePage(n.id)}
                       />
                     ))}
@@ -1067,22 +1100,33 @@ export function App() {
                           const memPct = n.memTotal > 0 ? (n.memUsed / n.memTotal) * 100 : 0;
                           const diskPct = n.diskTotal > 0 ? (n.diskUsed / n.diskTotal) * 100 : 0;
                           const unitBase = n.trafficUnitBase === 1000 ? 1000 : 1024;
-                          const limitBytes = gbToBytes(n.trafficLimitGb, unitBase);
-                          const tPct = limitBytes > 0 ? (n.trafficUsedBytes / limitBytes) * 100 : 0;
-                          const warn = n.online && (n.cpuUsage >= 85 || memPct >= 90 || tPct >= 85);
+                          const warn = isNodeWarning(n);
                           const dotColor = !n.online ? "#FF3B30" : warn ? "#FF9500" : "#34C759";
                           const stateLabel = !n.online
                             ? `离线 (${formatRelativeTime(n.lastSeenAt)})`
                             : warn
                               ? n.cpuUsage >= 85
                                 ? "高负载"
-                                : "配额预警"
+                                : memPct >= 90
+                                  ? "内存预警"
+                                  : diskPct >= 90
+                                    ? "磁盘预警"
+                                    : "配额预警"
                               : "在线";
                           return (
                             <tr
                               key={n.id}
+                              tabIndex={0}
+                              role="link"
+                              aria-label={`查看主机 ${n.name} 详情`}
                               onClick={() => openNodePage(n.id)}
-                              className="cursor-pointer transition even:bg-[#0f172a]/[0.018] hover:bg-[#007AFF]/[0.045]"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openNodePage(n.id);
+                                }
+                              }}
+                              className="cursor-pointer transition even:bg-[#0f172a]/[0.018] hover:bg-[#007AFF]/[0.045] focus-visible:bg-[#007AFF]/[0.06]"
                             >
                               <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#1d1d1f]">
                                 <span aria-hidden="true">{n.flag} </span>
@@ -1111,7 +1155,7 @@ export function App() {
                                 {n.online && n.diskTotal > 0 ? `${diskPct.toFixed(0)}%` : "—"}
                               </td>
                               <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
-                                ↓ {formatSpeed(n.netRxSpeed)} · ↑ {formatSpeed(n.netTxSpeed)}
+                                ↓ {formatRate(n.netRxSpeed, speedUnit)} · ↑ {formatRate(n.netTxSpeed, speedUnit)}
                               </td>
                               <td className="whitespace-nowrap px-4 py-3.5 text-right apple-nums text-[#3d4350]">
                                 {formatBytes(n.trafficUsedBytes, 1, unitBase)} / {n.trafficLimitGb} GB

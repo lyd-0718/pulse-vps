@@ -14,6 +14,8 @@ export function gbToBytes(gb: number, base: TrafficUnitBase = 1024): number {
   return gb * k ** 3;
 }
 
+export type SpeedUnit = "bytes" | "bits";
+
 export function formatSpeed(bytesPerSec: number): string {
   if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return "0 B/s";
   const units = ["B/s", "KB/s", "MB/s", "GB/s"];
@@ -31,6 +33,10 @@ export function formatSpeedBits(bytesPerSec: number): string {
   const i = Math.min(units.length - 1, Math.floor(Math.log(bitsPerSec) / Math.log(k)));
   const val = bitsPerSec / Math.pow(k, i);
   return `${val.toFixed(i === 0 ? 0 : val >= 100 ? 0 : 1)} ${units[i]}`;
+}
+
+export function formatRate(bytesPerSec: number, unit: SpeedUnit = "bytes"): string {
+  return unit === "bits" ? formatSpeedBits(bytesPerSec) : formatSpeed(bytesPerSec);
 }
 
 export function computeRemainingValue(

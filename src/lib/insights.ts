@@ -225,3 +225,22 @@ export const CERT_CHIP_CLASS: Record<CertLevel, string> = {
   bad: "bg-[#FF3B30]/[0.14] font-semibold text-[#b3170e]",
   unknown: "bg-[#0f172a]/[0.06] text-[#434a59]",
 };
+
+// ---------------------------------------------------------------- host health
+
+export function isNodeWarning(node: NodeDto): boolean {
+  if (!node.online) return false;
+  const memPct = node.memTotal > 0 ? (node.memUsed / node.memTotal) * 100 : 0;
+  const diskPct = node.diskTotal > 0 ? (node.diskUsed / node.diskTotal) * 100 : 0;
+  const base = node.trafficUnitBase === 1000 ? 1000 : 1024;
+  const limitBytes = gbToBytes(node.trafficLimitGb, base);
+  const trafficPct = limitBytes > 0 ? (node.trafficUsedBytes / limitBytes) * 100 : 0;
+  return node.cpuUsage >= 85 || memPct >= 90 || diskPct >= 90 || trafficPct >= 85;
+}
+
+/** Calm cyan-teal under normal disk fill; amber >= 80%, red >= 90%. */
+export function diskBarColor(diskPct: number): string {
+  if (diskPct >= 90) return "#dc2626";
+  if (diskPct >= 80) return "#d97706";
+  return "#0891b2";
+}

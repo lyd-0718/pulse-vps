@@ -10,6 +10,7 @@ import type {
   TrafficUnitBase,
 } from "../../shared/types";
 import { AccessibleModal } from "./AccessibleModal";
+import { GlassSelect } from "./GlassSelect";
 import { ChipInput } from "./ui-moments/ChipInput";
 import { CopyMorphButton } from "./ui-moments/CopyMorphButton";
 import { InkSwitch } from "./ui-moments/InkSwitch";
@@ -70,7 +71,7 @@ export function LoginModal({
 
   return (
     <AccessibleModal open={open} onClose={onClose} titleId={titleId}>
-      <form onSubmit={submit} className="liquid-sheet w-full max-w-sm rounded-[26px] p-6">
+      <form onSubmit={submit} className="liquid-sheet w-full max-w-sm rounded-[20px] p-6">
         <div className="flex items-center justify-between">
           <h3 id={titleId} className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             管理员登录
@@ -155,7 +156,7 @@ export function InstallCommandModal({
 
   return (
     <AccessibleModal open={!!node} onClose={onClose} titleId={titleId}>
-      <div className="liquid-sheet max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[26px] p-6">
+      <div className="liquid-sheet max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[20px] p-6">
         <div className="flex items-center justify-between gap-2">
           <h3 id={titleId} className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             部署 Agent · {node.flag} {node.name}
@@ -350,7 +351,7 @@ export function NodeFormModal({
     <AccessibleModal open={open} onClose={onClose} titleId={titleId}>
       <form
         onSubmit={handleSubmit}
-        className="liquid-sheet max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[26px] p-6"
+        className="liquid-sheet max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[20px] p-6"
       >
         <div className="flex items-center justify-between pb-4">
           <h3 id={titleId} className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
@@ -416,28 +417,40 @@ export function NodeFormModal({
                 <span className="text-[#3d4350]">每月重置日 (1-31)</span>
                 <input type="number" min={1} max={31} value={trafficResetDay} onChange={(e) => setTrafficResetDay(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
               </label>
-              <label className="block">
+              <div className="block">
                 <span className="text-[#3d4350]">计费口径</span>
-                <select value={trafficMode} onChange={(e) => setTrafficMode(e.target.value as TrafficMode)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
-                  <option value="both">双向累加 (Rx + Tx)</option>
-                  <option value="tx">仅出站 (Tx)</option>
-                  <option value="max">取最大值 max(Rx, Tx)</option>
-                </select>
-              </label>
-              <label className="block">
+                <div className="mt-1">
+                  <GlassSelect<TrafficMode>
+                    variant="field"
+                    value={trafficMode}
+                    onChange={setTrafficMode}
+                    ariaLabel="计费口径"
+                    options={[
+                      { value: "both", label: "双向累加 (Rx + Tx)" },
+                      { value: "tx", label: "仅出站 (Tx)" },
+                      { value: "max", label: "取最大值 max(Rx, Tx)" },
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="block">
                 <span className="text-[#3d4350]">流量进制</span>
-                <select
-                  value={trafficUnitBase}
-                  onChange={(e) => setTrafficUnitBase(Number(e.target.value) === 1000 ? 1000 : 1024)}
-                  className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]"
-                >
-                  <option value={1024}>1024 二进制 (GiB)</option>
-                  <option value={1000}>1000 十进制 (GB)</option>
-                </select>
-              </label>
+                <div className="mt-1">
+                  <GlassSelect<"1024" | "1000">
+                    variant="field"
+                    value={trafficUnitBase === 1000 ? "1000" : "1024"}
+                    onChange={(v) => setTrafficUnitBase(v === "1000" ? 1000 : 1024)}
+                    ariaLabel="流量进制"
+                    options={[
+                      { value: "1024", label: "1024 二进制 (GiB)" },
+                      { value: "1000", label: "1000 十进制 (GB)" },
+                    ]}
+                  />
+                </div>
+              </div>
 
               {editing && (
-                <div className="col-span-2 border-t border-[#1d1d1f]/[0.07] pt-3">
+                <div className="col-span-2 rounded-[12px] bg-white/45 p-3">
                   <InkSwitch
                     checked={enableCalibrate}
                     onChange={setEnableCalibrate}
@@ -479,26 +492,41 @@ export function NodeFormModal({
           <fieldset className="liquid-inset space-y-3 rounded-[18px] p-3.5">
             <legend className="px-1 text-[12px] font-semibold text-[#1d1d1f]">账单与到期</legend>
             <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="text-[#3d4350]">续费价格</span>
+              <div className="block">
+                <label htmlFor={`${titleId}-price`} className="text-[#3d4350]">续费价格</label>
                 <div className="mt-1 flex gap-1.5">
-                  <input type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className="liquid-input w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
-                  <select value={currency} onChange={(e) => setCurrency(e.target.value as CurrencyCode)} aria-label="货币单位" className="liquid-input rounded-[12px] px-2 py-2 text-[14px] sm:text-[13px]">
-                    <option value="USD">USD</option>
-                    <option value="CNY">CNY</option>
-                    <option value="EUR">EUR</option>
-                  </select>
+                  <input id={`${titleId}-price`} type="number" min={0} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} className="liquid-input min-w-0 flex-1 rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
+                  <GlassSelect<CurrencyCode>
+                    variant="field"
+                    value={currency}
+                    onChange={setCurrency}
+                    ariaLabel="货币单位"
+                    className="!w-[84px] shrink-0"
+                    options={[
+                      { value: "USD", label: "USD" },
+                      { value: "CNY", label: "CNY" },
+                      { value: "EUR", label: "EUR" },
+                    ]}
+                  />
                 </div>
-              </label>
-              <label className="block">
+              </div>
+              <div className="block">
                 <span className="text-[#3d4350]">账单周期</span>
-                <select value={billingCycle} onChange={(e) => setBillingCycle(e.target.value as BillingCycle)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
-                  <option value="monthly">月付</option>
-                  <option value="quarterly">季付</option>
-                  <option value="semiannual">半年付</option>
-                  <option value="annual">年付</option>
-                </select>
-              </label>
+                <div className="mt-1">
+                  <GlassSelect<BillingCycle>
+                    variant="field"
+                    value={billingCycle}
+                    onChange={setBillingCycle}
+                    ariaLabel="账单周期"
+                    options={[
+                      { value: "monthly", label: "月付" },
+                      { value: "quarterly", label: "季付" },
+                      { value: "semiannual", label: "半年付" },
+                      { value: "annual", label: "年付" },
+                    ]}
+                  />
+                </div>
+              </div>
               <label className="block">
                 <span className="text-[#3d4350]">到期日期</span>
                 <input type="date" value={expireDate} onChange={(e) => setExpireDate(e.target.value)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />
@@ -610,7 +638,7 @@ export function ProbeModal({
 
   return (
     <AccessibleModal open={open} onClose={onClose} titleId={titleId}>
-      <form onSubmit={submit} className="liquid-sheet w-full max-w-md rounded-[26px] p-6">
+      <form onSubmit={submit} className="liquid-sheet w-full max-w-md rounded-[20px] p-6">
         <div className="flex items-center justify-between pb-4">
           <h3 id={titleId} className="text-[17px] font-semibold tracking-[-0.02em] text-[#1d1d1f]">
             新增拨测目标
@@ -629,14 +657,22 @@ export function ProbeModal({
             <span className="text-[#3d4350]">名称</span>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="例如 订阅聚合站 / 上海电信" className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]" />
           </label>
-          <label className="block">
+          <div className="block">
             <span className="text-[#3d4350]">类型</span>
-            <select value={type} onChange={(e) => setType(e.target.value as ProbeType)} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[16px] sm:text-[13px]">
-              <option value="http_edge">主控端 HTTP 拨测</option>
-              <option value="tcp_node">VPS 节点 TCPing (host:port)</option>
-              <option value="http_node">VPS 节点 HTTP 测速</option>
-            </select>
-          </label>
+            <div className="mt-1">
+              <GlassSelect<ProbeType>
+                variant="field"
+                value={type}
+                onChange={setType}
+                ariaLabel="拨测类型"
+                options={[
+                  { value: "http_edge", label: "主控端 HTTP 拨测" },
+                  { value: "tcp_node", label: "VPS 节点 TCPing (host:port)" },
+                  { value: "http_node", label: "VPS 节点 HTTP 测速" },
+                ]}
+              />
+            </div>
+          </div>
           <label className="block">
             <span className="text-[#3d4350]">目标地址 ({type === "tcp_node" ? "host:port" : "https://..."})</span>
             <input required value={target} onChange={(e) => setTarget(e.target.value)} placeholder={type === "tcp_node" ? "gd-ct-v4.ip.zstaticcdn.com:80" : "https://sub.ydiws.xyz"} className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[16px] sm:text-[13px]" />

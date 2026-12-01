@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import {
   Activity,
   Box,
@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import type { NodeDto } from "../../shared/types";
 import { daysUntil } from "../lib/format";
+import { isNodeWarning } from "../lib/insights";
+import { AccessibleModal } from "./AccessibleModal";
 import { BrandMark } from "./BrandMark";
 import { useLiquidSlide } from "../lib/liquidSlide";
 
@@ -83,15 +85,6 @@ export function Sidebar({
   onLogout,
   onAddNode,
 }: SidebarProps) {
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseMobile();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [mobileOpen, onCloseMobile]);
-
   const onlineCount = nodes.filter((n) => n.online).length;
   const runningContainers = nodes.reduce(
     (sum, n) => sum + n.containers.filter((c) => c.state === "running").length,
@@ -271,11 +264,17 @@ export function Sidebar({
             ) : (
               nodes.map((node) => {
                 const selected = selectedNodeId === node.id;
+                const warn = isNodeWarning(node);
                 const dotColor = !node.online
                   ? "#FF3B30"
-                  : node.cpuUsage >= 85
+                  : warn
                     ? "#FF9500"
                     : "#34C759";
+                const sideMetric = !node.online
+                  ? "离线"
+                  : warn && node.cpuUsage < 85
+                    ? "预警"
+                    : `${node.cpuUsage.toFixed(0)}%`;
                 return (
                   <button
                     key={node.id}
@@ -284,7 +283,7 @@ export function Sidebar({
                       onSelectNode(node.id);
                       if (isMobileDrawer) onCloseMobile();
                     }}
-                    title={`${node.name} · ${node.online ? `CPU ${node.cpuUsage.toFixed(0)}%` : "离线"}`}
+                    title={`${node.name} · ${node.online ? `${warn ? "预警 · " : ""}CPU ${node.cpuUsage.toFixed(0)}%` : "离线"}`}
                     className={`flex min-h-[36px] w-full items-center rounded-[11px] text-left text-[13px] transition-colors ${
                       isCompact ? "justify-center px-0" : "justify-between gap-2 px-3 py-1.5"
                     } ${
@@ -314,12 +313,12 @@ export function Sidebar({
                           className={`apple-nums shrink-0 text-[11.5px] ${
                             !node.online
                               ? "font-semibold text-[#b3170e]"
-                              : node.cpuUsage >= 85
+                              : warn
                                 ? "font-semibold text-[#7a3600]"
                                 : "ink-3 font-medium"
                           }`}
                         >
-                          {node.online ? `${node.cpuUsage.toFixed(0)}%` : "离线"}
+                          {sideMetric}
                         </span>
                       </>
                     )}
@@ -412,24 +411,18 @@ export function Sidebar({
         </div>
       </aside>
 
-      {/* Mobile and tablet drawer. The scrim carries no backdrop-filter: it would become the drawer's backdrop
-          root and leave the drawer's own blur with nothing behind it to blur. */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 flex bg-[#0f172a]/28 lg:hidden"
-          onClick={onCloseMobile}
-        >
-          <aside
-            role="dialog"
-            aria-modal="true"
-            aria-label="移动端导航侧边栏"
-            onClick={(e) => e.stopPropagation()}
-            className="liquid-rail liquid-rail-drawer m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px]"
-          >
-            {renderInner(false, true)}
-          </aside>
-        </div>
-      )}
+      {/* Mobile and tablet drawer. The scrim carries no backdrop-filter (variant="nav-drawer"): it would become
+          the drawer's backdrop root and leave the drawer's own blur with nothing behind it to blur. */}
+      <AccessibleModal
+        open={mobileOpen}
+        onClose={onCloseMobile}
+        ariaLabel="移动端导航侧边栏"
+        variant="nav-drawer"
+      >
+        <aside className="liquid-rail liquid-rail-drawer m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px]">
+          {renderInner(false, true)}
+        </aside>
+      </AccessibleModal>
     </>
   );
 }

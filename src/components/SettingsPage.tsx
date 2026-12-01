@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Eye, EyeOff, KeyRound, Lock } from "lucide-react";
 import type { CurrencyCode, PublicAccessMode, SettingsDto } from "../../shared/types";
+import { GlassSelect } from "./GlassSelect";
 
 interface SettingsPageProps {
   settings: SettingsDto;
@@ -145,31 +146,39 @@ export function SettingsPage({
                 className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 font-mono-num text-[15px] disabled:opacity-60 sm:text-[13px]"
               />
             </label>
-            <label className="block">
+            <div className="block">
               <span className="text-[#3d4350]">访客权限</span>
-              <select
-                disabled={!authenticated}
-                value={publicAccess}
-                onChange={(e) => setPublicAccess(e.target.value as PublicAccessMode)}
-                className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[15px] disabled:opacity-60 sm:text-[13px]"
-              >
-                <option value="masked">公开脱敏总览（隐藏真实 IP 与备注）</option>
-                <option value="private">全站私密（需管理员登录）</option>
-              </select>
-            </label>
-            <label className="block">
+              <div className="mt-1">
+                <GlassSelect<PublicAccessMode>
+                  variant="field"
+                  disabled={!authenticated}
+                  value={publicAccess}
+                  onChange={setPublicAccess}
+                  ariaLabel="访客权限"
+                  options={[
+                    { value: "masked", label: "公开脱敏总览（隐藏真实 IP 与备注）" },
+                    { value: "private", label: "全站私密（需管理员登录）" },
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="block">
               <span className="text-[#3d4350]">默认结算货币</span>
-              <select
-                disabled={!authenticated}
-                value={displayCurrency}
-                onChange={(e) => setDisplayCurrency(e.target.value as CurrencyCode)}
-                className="liquid-input mt-1 w-full rounded-[12px] px-3 py-2 text-[15px] disabled:opacity-60 sm:text-[13px]"
-              >
-                <option value="CNY">CNY (¥)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-              </select>
-            </label>
+              <div className="mt-1">
+                <GlassSelect<CurrencyCode>
+                  variant="field"
+                  disabled={!authenticated}
+                  value={displayCurrency}
+                  onChange={setDisplayCurrency}
+                  ariaLabel="默认结算货币"
+                  options={[
+                    { value: "CNY", label: "CNY (¥)" },
+                    { value: "USD", label: "USD ($)" },
+                    { value: "EUR", label: "EUR (€)" },
+                  ]}
+                />
+              </div>
+            </div>
           </div>
 
           {authenticated && (
@@ -232,7 +241,7 @@ export function SettingsPage({
             </div>
             <div className="flex items-center justify-between rounded-[8px] px-3 py-2">
               <span>历史数据保留</span>
-              <span className="text-[#111827]">性能与三网 30 天 · 站点 14 天</span>
+              <span className="text-[#111827]">采样曲线 30 天 · 可用率 120 天</span>
             </div>
             <div className="flex items-center justify-between rounded-[8px] bg-white/55 px-3 py-2">
               <span>外部站点巡检</span>

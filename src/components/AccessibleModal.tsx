@@ -8,14 +8,15 @@ const FOCUSABLE_SELECTOR =
 interface AccessibleModalProps {
   open: boolean;
   onClose: () => void;
-  titleId: string;
-  variant?: "dialog" | "drawer";
+  titleId?: string;
+  ariaLabel?: string;
+  variant?: "dialog" | "drawer" | "nav-drawer";
   children: React.ReactNode;
 }
 
 /**
  * Shared accessible modal/drawer shell:
- * - role="dialog" + aria-modal="true" + aria-labelledby
+ * - role="dialog" + aria-modal="true" + aria-labelledby / aria-label
  * - Escape key dismissal
  * - Tab / Shift+Tab focus trap + focus restoration on close
  * - Background body scroll lock
@@ -24,6 +25,7 @@ export function AccessibleModal({
   open,
   onClose,
   titleId,
+  ariaLabel,
   variant = "dialog",
   children,
 }: AccessibleModalProps) {
@@ -89,9 +91,11 @@ export function AccessibleModal({
   return (
     <div
       className={
-        variant === "drawer"
-          ? "fixed inset-0 z-50 flex justify-end bg-[#0f172a]/22 p-2 backdrop-blur-sm sm:p-4"
-          : "fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/22 p-4 backdrop-blur-sm"
+        variant === "nav-drawer"
+          ? "fixed inset-0 z-40 flex bg-[#0f172a]/28 lg:hidden"
+          : variant === "drawer"
+            ? "fixed inset-0 z-50 flex justify-end bg-[#0f172a]/22 p-2 backdrop-blur-sm sm:p-4"
+            : "fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/22 p-4 backdrop-blur-sm"
       }
       onClick={onClose}
     >
@@ -100,9 +104,16 @@ export function AccessibleModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-label={ariaLabel}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={variant === "drawer" ? "flex h-full w-full max-w-3xl outline-none" : "flex w-full justify-center outline-none"}
+        className={
+          variant === "nav-drawer"
+            ? "flex h-full outline-none"
+            : variant === "drawer"
+              ? "flex h-full w-full max-w-3xl outline-none"
+              : "flex w-full justify-center outline-none"
+        }
       >
         {children}
       </div>
@@ -154,7 +165,7 @@ export function ConfirmDialog({
 
   return (
     <AccessibleModal open={!!state} onClose={busy ? () => {} : onClose} titleId={titleId}>
-      <div className="liquid-sheet w-full max-w-sm rounded-[26px] p-6">
+      <div className="liquid-sheet w-full max-w-sm rounded-[20px] p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span

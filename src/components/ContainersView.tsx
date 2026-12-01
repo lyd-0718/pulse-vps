@@ -113,7 +113,7 @@ export function ContainersView({ nodes, onSelectNode }: ContainersViewProps) {
       </section>
 
       {/* Container List directly inside Glass Surface (no redundant nested box) */}
-      <section className="liquid-glass rounded-[26px] p-5">
+      <section className="liquid-glass rounded-[16px] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">

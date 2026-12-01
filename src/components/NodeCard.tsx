@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -11,37 +11,41 @@ import {
   RefreshCw,
   TrendingUp,
 } from "lucide-react";
-import type { AvailabilityResponse, NodeDto, NodeProbeResult } from "../../shared/types";
+import type { AvailabilityResponse, NodeDto } from "../../shared/types";
 import {
   cycleLabel,
   daysUntil,
   formatBytes,
   formatCurrency,
+  formatRate,
   formatRelativeTime,
-  formatSpeed,
-  formatSpeedBits,
   gbToBytes,
+  type SpeedUnit,
 } from "../lib/format";
-import { describeForecast, FORECAST_TEXT_CLASS, formatUptimePct, uptimePercent } from "../lib/insights";
+import {
+  describeForecast,
+  diskBarColor,
+  FORECAST_TEXT_CLASS,
+  formatUptimePct,
+  isNodeWarning,
+  uptimePercent,
+} from "../lib/insights";
 import { UptimeBar, UptimeStripSkeleton } from "./UptimeBar";
-import { classifyProbe, type ProbeCarrier } from "../lib/probes";
+import {
+  classifyProbe,
+  probeLatencyColor,
+  probeLossColor,
+  THREE_CARRIERS,
+} from "../lib/probes";
 
 interface NodeCardProps {
   node: NodeDto;
   /** Per-day availability for all hosts; null until the first read returns. */
   availability: AvailabilityResponse | null;
+  speedUnit: SpeedUnit;
+  onToggleSpeedUnit: () => void;
   onSelect: (node: NodeDto) => void;
 }
-
-const THREE_CARRIERS: ReadonlyArray<{
-  id: Exclude<ProbeCarrier, "global">;
-  label: string;
-  dot: string;
-}> = [
-  { id: "cu", label: "联通", dot: "#e11d48" },
-  { id: "ct", label: "电信", dot: "#2563eb" },
-  { id: "cm", label: "移动", dot: "#16a34a" },
-];
 
 function shortUptimeDays(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return "在线 <1 天";
@@ -62,25 +66,10 @@ function osShortLabel(os: string): string {
   return "Linux";
 }
 
-function latencySegColor(p: NodeProbeResult): string {
-  if (!p.ok) return "#dc2626";
-  if (p.latencyMs <= 65) return "#16a34a";
-  if (p.latencyMs <= 165) return "#d97706";
-  return "#e11d48";
-}
-
-function lossSegColor(p: NodeProbeResult): string {
-  if (!p.ok || p.lossPct >= 20) return "#dc2626";
-  if (p.lossPct > 0) return "#d97706";
-  return "#16a34a";
-}
-
 /** Days drawn in the card's availability strip. */
 const CARD_UPTIME_DAYS = 30;
 
-export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
-  const [speedUnit, setSpeedUnit] = useState<"bytes" | "bits">("bytes");
-
+export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onSelect }: NodeCardProps) {
   const unitBase = node.trafficUnitBase === 1000 ? 1000 : 1024;
   const memPct = node.memTotal > 0 ? Math.min(100, (node.memUsed / node.memTotal) * 100) : 0;
   const diskPct = node.diskTotal > 0 ? Math.min(100, (node.diskUsed / node.diskTotal) * 100) : 0;
@@ -91,7 +80,7 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
   const expireDays = daysUntil(node.expireDate);
   const forecast = describeForecast(node, Date.now());
   const uptimeSeries = availability?.series.find((s) => s.kind === "node" && s.id === node.id);
-  const isWarning = node.online && (node.cpuUsage >= 85 || memPct >= 90 || trafficPct >= 85);
+  const isWarning = isNodeWarning(node);
   const statusColor = !node.online ? "#dc2626" : isWarning ? "#d97706" : "#16a34a";
 
   const carrierRows = useMemo(() => {
@@ -116,7 +105,7 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
     });
   }, [node.nodeProbes]);
 
-  const fmtSpeed = speedUnit === "bits" ? formatSpeedBits : formatSpeed;
+  const fmtSpeed = (bps: number) => formatRate(bps, speedUnit);
   const priceTag =
     node.price > 0
       ? `${formatCurrency(node.price, node.currency)} / ${cycleLabel(node.billingCycle).replace("付", "")}`
@@ -197,10 +186,10 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setSpeedUnit((u) => (u === "bytes" ? "bits" : "bytes"));
+                onToggleSpeedUnit();
               }}
-              aria-label={`切换速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "B/s"}`}
-              title="点击切换 B/s 与 bps 速率单位"
+              aria-label={`切换全局速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "MB/s"}`}
+              title="点击全局切换 B/s 与 bps 速率单位"
               className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] bg-[#0f172a]/[0.045] px-2 font-mono-num text-[10.5px] font-medium text-[#475569] transition hover:bg-[#0f172a]/[0.085] hover:text-[#111827]"
             >
               <span>{speedUnit === "bits" ? "Mbps" : "MB/s"}</span>
@@ -282,7 +271,7 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
               className="meter-fill h-full rounded-full transition-all duration-300"
               style={{
                 width: `${node.online && node.diskTotal > 0 ? Math.max(2, diskPct) : 0}%`,
-                backgroundColor: diskPct >= 90 ? "#dc2626" : "#d97706",
+                backgroundColor: diskBarColor(diskPct),
               }}
             />
           </div>
@@ -423,7 +412,7 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
                           key={p.targetId}
                           title={`${p.name}: ${p.ok ? `${p.latencyMs.toFixed(1)} ms` : "超时"}`}
                           className="led-seg h-full flex-1 rounded-[2.5px]"
-                          style={{ backgroundColor: latencySegColor(p) }}
+                          style={{ backgroundColor: probeLatencyColor(p.ok, p.latencyMs) }}
                         />
                       ))
                     : Array.from({ length: 7 }).map((_, i) => (
@@ -468,7 +457,7 @@ export function NodeCard({ node, availability, onSelect }: NodeCardProps) {
                           key={p.targetId}
                           title={`${p.name}: 丢包 ${p.lossPct.toFixed(1)}%`}
                           className="led-seg h-full flex-1 rounded-[2.5px]"
-                          style={{ backgroundColor: lossSegColor(p) }}
+                          style={{ backgroundColor: probeLossColor(p.ok, p.lossPct) }}
                         />
                       ))
                     : Array.from({ length: 7 }).map((_, i) => (

@@ -31,15 +31,16 @@ import {
   daysUntil,
   formatBytes,
   formatCurrency,
+  formatRate,
   formatRelativeTime,
   formatShortDateTime,
   formatShortTime,
-  formatSpeed,
   formatUptime,
   gbToBytes,
+  type SpeedUnit,
 } from "../lib/format";
-import { classifyProbe, type ProbeCarrier } from "../lib/probes";
-import { describeForecast, FORECAST_TEXT_CLASS, formatUptimePct, uptimePercent } from "../lib/insights";
+import { classifyProbe, probeTextToneClass, THREE_CARRIERS, type ProbeCarrier } from "../lib/probes";
+import { describeForecast, diskBarColor, FORECAST_TEXT_CLASS, formatUptimePct, uptimePercent } from "../lib/insights";
 import { PrecisionTunerBar } from "./PrecisionTunerBar";
 import { UptimeBar, UptimeStripSkeleton } from "./UptimeBar";
 import { CopyMorphButton } from "./ui-moments/CopyMorphButton";
@@ -51,6 +52,8 @@ interface NodeDetailPageProps {
   availability: AvailabilityResponse | null;
   now: number;
   authenticated: boolean;
+  speedUnit: SpeedUnit;
+  onToggleSpeedUnit: () => void;
   onEdit: (node: NodeDto) => void;
   onInstallCmd: (node: NodeDto) => void;
   onDelete: (node: NodeDto) => void;
@@ -67,11 +70,7 @@ const RANGE_OPTIONS: ReadonlyArray<{ id: HistoryRange; label: string }> = [
   { id: "30d", label: "30d" },
 ];
 
-const CARRIER_COLUMNS: ReadonlyArray<{ id: MatrixCarrier; label: string; dot: string }> = [
-  { id: "ct", label: "电信", dot: "#2563eb" },
-  { id: "cu", label: "联通", dot: "#e11d48" },
-  { id: "cm", label: "移动", dot: "#16a34a" },
-];
+const CARRIER_COLUMNS = THREE_CARRIERS;
 
 const TOOLTIP_STYLE = {
   backgroundColor: "rgba(255, 255, 255, 0.96)",
@@ -153,12 +152,6 @@ function buildProbeMatrix(probes: NodeProbeResult[]) {
   };
 }
 
-function latencyTone(p: NodeProbeResult): string {
-  if (!p.ok || p.lossPct >= 20) return "text-[#c41e14]";
-  if (p.lossPct > 0 || p.latencyMs > 250) return "text-[#9a4500]";
-  return "text-[#1d1d1f]";
-}
-
 function LatencyCell({ probe }: { probe?: NodeProbeResult }) {
   if (!probe) {
     return <span className="text-[#9ca3af]">—</span>;
@@ -167,7 +160,10 @@ function LatencyCell({ probe }: { probe?: NodeProbeResult }) {
     return <span className="font-mono-num font-semibold text-[#c41e14]">超时</span>;
   }
   return (
-    <span className={`font-mono-num font-semibold ${latencyTone(probe)}`} title={`${probe.name} · ${probe.target}`}>
+    <span
+      className={`font-mono-num font-semibold ${probeTextToneClass(probe.ok, probe.latencyMs, probe.lossPct)}`}
+      title={`${probe.name} · ${probe.target}`}
+    >
       {probe.latencyMs.toFixed(1)}
       <span className="ml-0.5 text-[10.5px] font-medium text-[#474e5c]">ms</span>
       {probe.lossPct > 0 && (
@@ -205,7 +201,7 @@ function MetricRow({
   children,
 }: {
   icon: ReactNode;
-  label: string;
+  label: ReactNode;
   readout: ReactNode;
   children: ReactNode;
 }) {
@@ -268,6 +264,8 @@ export function NodeDetailPage({
   availability,
   now,
   authenticated,
+  speedUnit,
+  onToggleSpeedUnit,
   onEdit,
   onInstallCmd,
   onDelete,
@@ -319,19 +317,26 @@ export function NodeDetailPage({
   const forecast = describeForecast(node, now);
   const uptimeSeries = availability?.series.find((s) => s.kind === "node" && s.id === node.id);
 
+  const rateUnitLabel = speedUnit === "bits" ? "Mbps" : "MB/s";
   const chartData = useMemo(
     () =>
       history.map((h) => ({
         label: range === "7d" || range === "30d" ? formatShortDateTime(h.ts) : formatShortTime(h.ts),
         cpu: h.cpu,
         memPct: h.memPct,
-        rxMBs: Number((h.rxSpeed / (1024 * 1024)).toFixed(2)),
-        txMBs: Number((h.txSpeed / (1024 * 1024)).toFixed(2)),
+        rxRate:
+          speedUnit === "bits"
+            ? Number(((h.rxSpeed * 8) / 1_000_000).toFixed(2))
+            : Number((h.rxSpeed / (1024 * 1024)).toFixed(2)),
+        txRate:
+          speedUnit === "bits"
+            ? Number(((h.txSpeed * 8) / 1_000_000).toFixed(2))
+            : Number((h.txSpeed / (1024 * 1024)).toFixed(2)),
         ctMs: h.probes?.ctMs ?? null,
         cuMs: h.probes?.cuMs ?? null,
         cmMs: h.probes?.cmMs ?? null,
       })),
-    [history, range],
+    [history, range, speedUnit],
   );
   const hasProbeHistory = chartData.some((d) => d.ctMs !== null || d.cuMs !== null || d.cmMs !== null);
 
@@ -503,7 +508,7 @@ export function NodeDetailPage({
                   className="meter-fill h-full rounded-full transition-all duration-300"
                   style={{
                     width: `${node.diskTotal > 0 ? Math.max(2, Math.min(100, diskPct)) : 0}%`,
-                    backgroundColor: diskPct >= 90 ? "#dc2626" : "#d97706",
+                    backgroundColor: diskBarColor(diskPct),
                   }}
                 />
               </div>
@@ -665,17 +670,30 @@ export function NodeDetailPage({
 
               <MetricRow
                 icon={<ArrowUpDown className="h-3.5 w-3.5" />}
-                label="带宽"
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>带宽</span>
+                    <button
+                      type="button"
+                      onClick={onToggleSpeedUnit}
+                      aria-label={`切换全局速率单位，当前 ${rateUnitLabel}`}
+                      title="点击切换 MB/s 与 Mbps"
+                      className="rounded-[5px] bg-[#0f172a]/[0.06] px-1.5 py-0.5 font-mono-num text-[10px] font-semibold text-[#334155] transition hover:bg-[#0f172a]/[0.11]"
+                    >
+                      {rateUnitLabel}
+                    </button>
+                  </span>
+                }
                 readout={
                   <>
                     <div className="font-mono-num space-y-1 text-[15.5px] font-semibold leading-none tracking-[-0.01em]">
                       <div className="flex items-center gap-1 text-[#0058c4]">
                         <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{online ? formatSpeed(node.netRxSpeed) : "—"}</span>
+                        <span className="truncate">{online ? formatRate(node.netRxSpeed, speedUnit) : "—"}</span>
                       </div>
                       <div className="flex items-center gap-1 text-[#0b6b78]">
                         <ArrowUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">{online ? formatSpeed(node.netTxSpeed) : "—"}</span>
+                        <span className="truncate">{online ? formatRate(node.netTxSpeed, speedUnit) : "—"}</span>
                       </div>
                     </div>
                     <ReadingNote>{online ? `${node.tcpConns} 连接 · ${node.procCount} 进程` : "未连接"}</ReadingNote>
@@ -695,8 +713,8 @@ export function NodeDetailPage({
                     {timeAxis(!showLatencyRow)}
                     <YAxis tickCount={3} axisLine={false} tickLine={false} tick={AXIS_TICK} width={34} />
                     {tooltip}
-                    <Area type="monotone" dataKey="rxMBs" name="下行 MB/s" stroke="#007AFF" fill="none" strokeWidth={1.7} isAnimationActive={false} />
-                    <Area type="monotone" dataKey="txMBs" name="上行 MB/s" stroke="#30B0C7" fill="url(#hostTxFill)" strokeWidth={1.7} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="rxRate" name={`下行 ${rateUnitLabel}`} stroke="#007AFF" fill="none" strokeWidth={1.7} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="txRate" name={`上行 ${rateUnitLabel}`} stroke="#30B0C7" fill="url(#hostTxFill)" strokeWidth={1.7} isAnimationActive={false} />
                   </AreaChart>,
                 )}
               </MetricRow>

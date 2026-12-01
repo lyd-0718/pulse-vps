@@ -7,6 +7,16 @@ export interface ProbeMeta {
   regionOrder: number;
 }
 
+export const THREE_CARRIERS: ReadonlyArray<{
+  id: Exclude<ProbeCarrier, "global">;
+  label: string;
+  dot: string;
+}> = [
+  { id: "ct", label: "电信", dot: "#2563eb" },
+  { id: "cu", label: "联通", dot: "#e11d48" },
+  { id: "cm", label: "移动", dot: "#16a34a" },
+];
+
 export const CARRIER_FILTERS: Array<{ id: "all" | ProbeCarrier; label: string }> = [
   { id: "all", label: "全部" },
   { id: "ct", label: "电信" },
@@ -14,6 +24,29 @@ export const CARRIER_FILTERS: Array<{ id: "all" | ProbeCarrier; label: string }>
   { id: "cm", label: "移动" },
   { id: "global", label: "海外" },
 ];
+
+/**
+ * Unified latency color scale across cards, matrices, and detail tables:
+ * <= 180 ms covers both HK/JP/SG near-shore and healthy US-West GIA routes;
+ * 180–260 ms flags congestion or detours; > 260 ms or timeout flags degraded routes.
+ */
+export function probeLatencyColor(ok: boolean, latencyMs: number): string {
+  if (!ok || latencyMs > 260) return "#dc2626";
+  if (latencyMs > 180) return "#d97706";
+  return "#16a34a";
+}
+
+export function probeLossColor(ok: boolean, lossPct: number): string {
+  if (!ok || lossPct >= 20) return "#dc2626";
+  if (lossPct > 0) return "#d97706";
+  return "#16a34a";
+}
+
+export function probeTextToneClass(ok: boolean, latencyMs: number, lossPct: number): string {
+  if (!ok || lossPct >= 20 || latencyMs > 260) return "text-[#c41e14]";
+  if (lossPct > 0 || latencyMs > 180) return "text-[#9a4500]";
+  return "text-[#1d1d1f]";
+}
 
 const REGION_RULES: Array<{ test: RegExp; group: string; order: number }> = [
   { test: /(北京|天津|河北|山西|内蒙|华北|^bj-)/i, group: "华北 · 北京", order: 1 },
@@ -59,11 +92,11 @@ export function classifyProbe(name: string, target: string): ProbeMeta {
 export function carrierBadgeClasses(carrier: ProbeCarrier): string {
   switch (carrier) {
     case "ct":
-      return "bg-[#007AFF]/[0.10] text-[#0058c4]";
+      return "bg-[#2563eb]/[0.11] text-[#0058c4]";
     case "cu":
-      return "bg-[#FF9500]/[0.12] text-[#9a4500]";
+      return "bg-[#e11d48]/[0.11] text-[#b4133a]";
     case "cm":
-      return "bg-[#34C759]/[0.12] text-[#156230]";
+      return "bg-[#16a34a]/[0.12] text-[#156230]";
     default:
       return "bg-[#1d1d1f]/[0.07] text-[#3d4350]";
   }

@@ -60,22 +60,45 @@ export function PrecisionTunerBar({
 
       <div
         role="meter"
-        aria-label="本月流量进度标尺"
+        aria-label="本月流量进度标尺，可用左右方向键查看刻度"
         aria-valuemin={0}
         aria-valuemax={limitGb}
         aria-valuenow={Math.round((clamped / 100) * limitGb)}
         tabIndex={0}
+        onClick={(e) => e.stopPropagation()}
         onPointerMove={(e) => {
           if (e.pointerType === "mouse" || e.buttons > 0) {
             updateFromClientX(e.clientX, e.currentTarget.getBoundingClientRect());
           }
         }}
         onPointerDown={(e) => {
+          e.stopPropagation();
           updateFromClientX(e.clientX, e.currentTarget.getBoundingClientRect());
         }}
         onPointerLeave={() => setActiveIdx(null)}
-        onFocus={() => setActiveIdx(Math.max(0, activeCount - 1))}
+        onFocus={() => setActiveIdx((prev) => prev ?? Math.max(0, activeCount - 1))}
         onBlur={() => setActiveIdx(null)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx((prev) => {
+              const cur = prev ?? Math.max(0, activeCount - 1);
+              return Math.min(ticks - 1, Math.max(0, cur + (e.key === "ArrowLeft" ? -1 : 1)));
+            });
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx(0);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActiveIdx(ticks - 1);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            setActiveIdx(null);
+          }
+        }}
         className="relative flex h-6 w-full cursor-crosshair items-end justify-between rounded-sm"
       >
         {Array.from({ length: ticks }).map((_, idx) => {

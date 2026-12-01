@@ -418,7 +418,7 @@ export function AmbientShader() {
       if (reduceMotion) return;
       rafId = requestAnimationFrame(frame);
       if (document.hidden) return;
-      if (now - lastDraw < 34) return;
+      if (now - lastDraw < 48) return;
       lastDraw = now;
       mx += (targetMx - mx) * 0.05;
       my += (targetMy - my) * 0.05;

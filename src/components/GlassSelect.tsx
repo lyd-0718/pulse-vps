@@ -1,31 +1,35 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 
-export interface GlassSelectOption {
-  value: string;
+export interface GlassSelectOption<T extends string = string> {
+  value: T;
   label: string;
 }
 
-interface GlassSelectProps {
-  value: string;
-  options: ReadonlyArray<GlassSelectOption>;
-  onChange: (value: string) => void;
+interface GlassSelectProps<T extends string = string> {
+  value: T;
+  options: ReadonlyArray<GlassSelectOption<T>>;
+  onChange: (value: T) => void;
   ariaLabel: string;
+  disabled?: boolean;
+  variant?: "pill" | "field";
   className?: string;
 }
 
 /**
  * Apple Liquid Glass custom dropdown menu:
- * - Balanced pill trigger with rotating ChevronDown (no cramped native OS arrow)
+ * - "pill" variant for compact toolbar filters; "field" variant for full-width form selects
  * - Floating frosted glass popover with checkmark & keyboard navigation
  */
-export function GlassSelect({
+export function GlassSelect<T extends string = string>({
   value,
   options,
   onChange,
   ariaLabel,
+  disabled = false,
+  variant = "pill",
   className = "",
-}: GlassSelectProps) {
+}: GlassSelectProps<T>) {
   const listboxId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -61,13 +65,14 @@ export function GlassSelect({
     };
   }, [open, options, value]);
 
-  const commit = (nextVal: string) => {
+  const commit = (nextVal: T) => {
     onChange(nextVal);
     setOpen(false);
     triggerRef.current?.focus();
   };
 
   const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) {
@@ -92,20 +97,31 @@ export function GlassSelect({
     }
   };
 
+  const isField = variant === "field";
+
   return (
-    <div ref={rootRef} className={`relative inline-block ${className}`}>
+    <div ref={rootRef} className={`relative ${isField ? "block w-full" : "inline-block"} ${className}`}>
       <button
         ref={triggerRef}
         type="button"
+        disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!disabled) setOpen((o) => !o);
+        }}
         onKeyDown={handleTriggerKeyDown}
-        className={`liquid-segment-track inline-flex min-h-[42px] items-center justify-between gap-2 rounded-full pl-3.5 pr-3 text-[13.5px] font-medium text-[#1d1d1f] transition hover:bg-[#0f172a]/[0.07] sm:min-h-[36px] sm:text-[12.5px] ${
-          open ? "bg-white/95 shadow-[0_0_0_1px_rgba(0,88,196,0.35),0_6px_18px_-6px_rgba(15,23,42,0.16)]" : ""
-        }`}
+        className={
+          isField
+            ? `liquid-input flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-left text-[15px] text-[#1d1d1f] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[38px] sm:text-[13px] ${
+                open ? "bg-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_0_0_3px_rgba(0,122,255,0.16)]" : ""
+              }`
+            : `liquid-segment-track inline-flex min-h-[42px] items-center justify-between gap-2 rounded-full pl-3.5 pr-3 text-[13.5px] font-medium text-[#1d1d1f] transition hover:bg-[#0f172a]/[0.07] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[36px] sm:text-[12.5px] ${
+                open ? "bg-white/95 shadow-[0_0_0_1px_rgba(0,88,196,0.35),0_6px_18px_-6px_rgba(15,23,42,0.16)]" : ""
+              }`
+        }
       >
         <span className="truncate">{selected?.label ?? ""}</span>
         <ChevronDown
@@ -116,12 +132,14 @@ export function GlassSelect({
         />
       </button>
 
-      {open && (
+      {open && !disabled && (
         <div
           id={listboxId}
           role="listbox"
           aria-label={ariaLabel}
-          className="liquid-popover absolute top-[calc(100%+6px)] left-0 z-40 min-w-[148px] rounded-[18px] p-1.5"
+          className={`liquid-popover absolute top-[calc(100%+6px)] left-0 z-50 rounded-[16px] p-1.5 ${
+            isField ? "min-w-full" : "min-w-[148px]"
+          }`}
         >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;

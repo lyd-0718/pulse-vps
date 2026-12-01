@@ -119,8 +119,12 @@ export function UptimeBar({ dayKeys, series, label, now, days, height = 30, comp
         role="img"
         tabIndex={0}
         aria-label={`${label}近 ${shown} 天可用状态：${summary.recorded} 天有记录，其中 ${summary.bad} 天出现中断。可用左右方向键逐天查看。`}
+        onClick={(e) => e.stopPropagation()}
         onPointerMove={(e) => pick(e.clientX, e.currentTarget)}
-        onPointerDown={(e) => pick(e.clientX, e.currentTarget)}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          pick(e.clientX, e.currentTarget);
+        }}
         onPointerLeave={() => setActive(null)}
         onFocus={() => setActive((prev) => prev ?? total - 1)}
         onBlur={() => setActive(null)}
@@ -132,7 +136,16 @@ export function UptimeBar({ dayKeys, series, label, now, days, height = 30, comp
               const current = prev ?? total - 1;
               return Math.min(total - 1, Math.max(from, current + (e.key === "ArrowLeft" ? -1 : 1)));
             });
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActive(from);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            e.stopPropagation();
+            setActive(total - 1);
           } else if (e.key === "Escape") {
+            e.stopPropagation();
             setActive(null);
           }
         }}
