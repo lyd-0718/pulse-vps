@@ -32,6 +32,9 @@ type NodeProbeResult struct {
 }
 
 type AgentReportPayload struct {
+	BootID       string            `json:"bootId,omitempty"`
+	RunID        string            `json:"runId,omitempty"`
+	Seq          uint64            `json:"seq,omitempty"`
 	IP           string            `json:"ip,omitempty"`
 	IPv6         string            `json:"ipv6,omitempty"`
 	OS           string            `json:"os"`

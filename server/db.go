@@ -186,6 +186,9 @@ func (s *Store) migrate() error {
 		"ALTER TABLE nodes ADD COLUMN agent_version TEXT DEFAULT ''",
 		"ALTER TABLE nodes ADD COLUMN net_iface TEXT DEFAULT ''",
 		"ALTER TABLE nodes ADD COLUMN renew_url TEXT DEFAULT ''",
+		"ALTER TABLE nodes ADD COLUMN last_boot_id TEXT DEFAULT ''",
+		"ALTER TABLE nodes ADD COLUMN last_run_id TEXT DEFAULT ''",
+		"ALTER TABLE nodes ADD COLUMN last_seq INTEGER DEFAULT 0",
 		"ALTER TABLE metrics_history ADD COLUMN probes_json TEXT DEFAULT '{}'",
 	}
 	for _, q := range alterCols {
@@ -368,6 +371,8 @@ type nodeRow struct {
 	autoRenew                                                        int
 	renewURL, notes                                                  string
 	lastHistoryAt, createdAt                                         int64
+	lastBootID, lastRunID                                            string
+	lastSeq                                                          int64
 }
 
 const nodeSelectCols = `
@@ -388,7 +393,8 @@ const nodeSelectCols = `
 	COALESCE(last_raw_rx,0), COALESCE(last_raw_tx,0),
 	COALESCE(price,0), COALESCE(currency,'USD'), COALESCE(billing_cycle,'monthly'),
 	COALESCE(purchase_date,''), COALESCE(expire_date,''), COALESCE(auto_renew,0), COALESCE(renew_url,''), COALESCE(notes,''),
-	COALESCE(last_history_at,0), created_at`
+	COALESCE(last_history_at,0), created_at,
+	COALESCE(last_boot_id,''), COALESCE(last_run_id,''), COALESCE(last_seq,0)`
 
 func scanNodeRow(scanner interface{ Scan(dest ...any) error }) (nodeRow, error) {
 	var r nodeRow
@@ -411,6 +417,7 @@ func scanNodeRow(scanner interface{ Scan(dest ...any) error }) (nodeRow, error) 
 		&r.price, &r.currency, &r.billingCycle,
 		&r.purchaseDate, &r.expireDate, &r.autoRenew, &r.renewURL, &r.notes,
 		&r.lastHistoryAt, &r.createdAt,
+		&r.lastBootID, &r.lastRunID, &r.lastSeq,
 	)
 	return r, err
 }
@@ -781,8 +788,120 @@ func (s *Store) GetNodeHistory(nodeID, rangeKey string) ([]HistoryPoint, error) 
 	return sampled, nil
 }
 
+// isStaleOutOfOrderReport detects a delayed HTTP report arriving after a newer report has already
+// been committed (for example, when a stalled TCP connection flushes concurrently with a retry):
+//  1. Exact per-process sequence check when RunID matches;
+//  2. Exact kernel boot session check when BootID matches;
+//  3. Server-clock uptime bound for older agents: both nowMs and lastSeenAt come from this server's
+//     clock, so if the OS had genuinely rebooted since lastSeenAt, its new uptime could not exceed elapsedSec + 3s.
+func isStaleOutOfOrderReport(payload AgentReportPayload, node *nodeRow, nowMs int64) bool {
+	if payload.RunID != "" && payload.RunID == node.lastRunID && payload.Seq > 0 && node.lastSeq > 0 {
+		return payload.Seq <= node.lastSeq
+	}
+	if node.lastSeenAt <= 0 || node.uptime <= 0 || payload.Uptime <= 0 {
+		return false
+	}
+	if payload.BootID != "" && node.lastBootID != "" && payload.BootID == node.lastBootID {
+		return payload.Uptime < node.uptime
+	}
+	if payload.Uptime >= node.uptime {
+		return false
+	}
+	elapsedSec := (nowMs - node.lastSeenAt) / 1000
+	if elapsedSec < 0 {
+		elapsedSec = 0
+	}
+	return payload.Uptime > elapsedSec+3
+}
+
+// computeCounterDelta computes (delta, nextLastRaw) for a cumulative NIC byte counter.
+// When raw < lastRaw, it separates genuine OS reboots / NIC resets from out-of-order reports
+// or transient zero reads so historical cumulative bytes are never double-counted as a spike.
+func computeCounterDelta(raw, lastRaw, payloadUptime, prevUptime, elapsedSec int64, bootID, prevBootID string) (int64, int64) {
+	if raw >= lastRaw {
+		return raw - lastRaw, raw
+	}
+	if elapsedSec < 0 {
+		elapsedSec = 0
+	}
+	// Transient failed counter read (0 while uptime did not reset): keep high-water mark.
+	if raw == 0 && prevUptime > 0 && payloadUptime >= prevUptime {
+		return 0, lastRaw
+	}
+
+	const maxLineRateBytesPerSec = int64(1_250_000_000) // 10 Gbps physical safety ceiling
+	var rebooted bool
+	if bootID != "" && prevBootID != "" {
+		rebooted = bootID != prevBootID
+	} else {
+		rebooted = prevUptime > 0 && payloadUptime > 0 && payloadUptime <= elapsedSec+5 &&
+			(payloadUptime < prevUptime || elapsedSec >= prevUptime)
+	}
+	if rebooted {
+		maxSinceBoot := (payloadUptime + 10) * maxLineRateBytesPerSec
+		if maxSinceBoot < 1<<30 {
+			maxSinceBoot = 1 << 30
+		}
+		if raw <= maxSinceBoot {
+			return raw, raw
+		}
+		return 0, raw
+	}
+
+	// Same boot session (no OS reboot): if raw is still close to lastRaw (e.g. two v1.1.0 reports
+	// sent within the same 1s uptime tick arriving out of order), ignore and keep lastRaw.
+	if raw > lastRaw/2 && lastRaw-raw < 10<<30 {
+		return 0, lastRaw
+	}
+
+	// Interface recreated or switched mid-boot without OS reboot: re-baseline to raw, counting raw
+	// only if it could plausibly have accrued since lastSeenAt.
+	maxSinceLastSeen := (elapsedSec + 10) * (maxLineRateBytesPerSec / 10) // 1 Gbps
+	if maxSinceLastSeen < 256<<20 {
+		maxSinceLastSeen = 256 << 20
+	}
+	if raw <= maxSinceLastSeen {
+		return raw, raw
+	}
+	return 0, raw
+}
+
+func (s *Store) HandleAgentReportByToken(tokenHash string, payload AgentReportPayload, remoteIP string) (bool, error) {
+	return s.handleAgentReportAt(tokenHash, "", payload, remoteIP, time.Now().UnixMilli())
+}
+
 func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, remoteIP string) error {
-	now := time.Now().UnixMilli()
+	_, err := s.handleAgentReportAt("", node.id, payload, remoteIP, time.Now().UnixMilli())
+	return err
+}
+
+func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentReportPayload, remoteIP string, now int64) (bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	var row *sql.Row
+	if tokenHash != "" {
+		row = tx.QueryRow("SELECT "+nodeSelectCols+" FROM nodes WHERE token_hash = ?", tokenHash)
+	} else {
+		row = tx.QueryRow("SELECT "+nodeSelectCols+" FROM nodes WHERE id = ?", nodeID)
+	}
+	loaded, err := scanNodeRow(row)
+	if err == sql.ErrNoRows {
+		_ = tx.Rollback()
+		return false, nil
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		return false, err
+	}
+	node := &loaded
+
+	if isStaleOutOfOrderReport(payload, node, now) {
+		_ = tx.Rollback()
+		return true, nil
+	}
+
 	cycleKey := computeCycleKey(now, node.trafficResetDay)
 	rawRx := payload.NetRxTotal
 	if rawRx < 0 {
@@ -795,22 +914,17 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 
 	rxCycle := node.trafficRxCycle
 	txCycle := node.trafficTxCycle
+	nextLastRawRx := rawRx
+	nextLastRawTx := rawTx
 	// Bytes counted since the previous report; also booked per calendar day for the traffic forecast.
 	var deltaRx, deltaTx int64
 	if node.trafficCycleKey != cycleKey {
 		rxCycle = 0
 		txCycle = 0
 	} else if node.lastSeenAt > 0 {
-		if rawRx >= node.lastRawRx {
-			deltaRx = rawRx - node.lastRawRx
-		} else {
-			deltaRx = rawRx
-		}
-		if rawTx >= node.lastRawTx {
-			deltaTx = rawTx - node.lastRawTx
-		} else {
-			deltaTx = rawTx
-		}
+		elapsedSec := (now - node.lastSeenAt) / 1000
+		deltaRx, nextLastRawRx = computeCounterDelta(rawRx, node.lastRawRx, payload.Uptime, node.uptime, elapsedSec, payload.BootID, node.lastBootID)
+		deltaTx, nextLastRawTx = computeCounterDelta(rawTx, node.lastRawTx, payload.Uptime, node.uptime, elapsedSec, payload.BootID, node.lastBootID)
 		rxCycle += deltaRx
 		txCycle += deltaTx
 	}
@@ -910,10 +1024,19 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 		newLastHistoryAt = now
 	}
 
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
+	bootID := payload.BootID
+	if bootID == "" {
+		bootID = node.lastBootID
 	}
+	runID := payload.RunID
+	if runID == "" {
+		runID = node.lastRunID
+	}
+	seq := payload.Seq
+	if seq == 0 && payload.RunID == "" {
+		seq = node.lastSeq
+	}
+
 	_, err = tx.Exec(
 		`UPDATE nodes SET
 			ip=?, ipv6=?, os=?, arch=?, kernel=?, agent_version=?, net_iface=?, cpu_model=?, cpu_cores=?,
@@ -924,23 +1047,25 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 			tcp_conns=?, proc_count=?,
 			containers_json=?, node_probes_json=?, sparkline_json=?,
 			traffic_cycle_key=?, traffic_rx_cycle=?, traffic_tx_cycle=?,
-			last_raw_rx=?, last_raw_tx=?, last_history_at=?
+			last_raw_rx=?, last_raw_tx=?, last_history_at=?,
+			last_boot_id=?, last_run_id=?, last_seq=?
 		WHERE id = ?`,
 		clientIP, ipv6, osName, arch, kernel, agentVer, netIface, cpuModel, cpuCores,
 		memTotal, swapTotal, diskTotal,
 		now, payload.Uptime, cpuVal,
 		math.Round(payload.Load1*100)/100, math.Round(payload.Load5*100)/100, math.Round(payload.Load15*100)/100,
 		payload.MemUsed, payload.SwapUsed, payload.DiskUsed,
-		rxSpeed, txSpeed, rawRx, rawTx,
+		rxSpeed, txSpeed, nextLastRawRx, nextLastRawTx,
 		payload.TCPConns, payload.ProcCount,
 		string(containersJSON), string(probesJSON), string(sparkJSON),
 		cycleKey, rxCycle, txCycle,
-		rawRx, rawTx, newLastHistoryAt,
+		nextLastRawRx, nextLastRawTx, newLastHistoryAt,
+		bootID, runID, seq,
 		node.id,
 	)
 	if err != nil {
 		_ = tx.Rollback()
-		return err
+		return false, err
 	}
 
 	if deltaRx > 0 || deltaTx > 0 {
@@ -952,7 +1077,7 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 			node.id, dayKeyCST(now), deltaRx, deltaTx,
 		); err != nil {
 			_ = tx.Rollback()
-			return err
+			return false, err
 		}
 	}
 
@@ -981,10 +1106,13 @@ func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, rem
 		)
 		if err != nil {
 			_ = tx.Rollback()
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Store) PruneOldHistory() error {

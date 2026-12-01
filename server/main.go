@@ -444,7 +444,12 @@ func (srv *Server) routes() http.Handler {
 			notes = *body.Notes
 		}
 
-		_, err = srv.store.db.Exec(
+		tx, err := srv.store.db.Begin()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		_, err = tx.Exec(
 			`UPDATE nodes SET
 				name=?, region=?, flag=?, provider=?, tags_json=?, sort_order=?,
 				traffic_limit_gb=?, traffic_mode=?, traffic_unit_base=?, traffic_reset_day=?,
@@ -458,9 +463,31 @@ func (srv *Server) routes() http.Handler {
 			id,
 		)
 		if err != nil {
+			_ = tx.Rollback()
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
+		// If admin calibration reduced inflated cycle totals, trim today's daily bucket and clamp
+		// current-cycle daily rows so the 7-day forecast isn't poisoned by a prior spike.
+		if body.CalibrateRxGb != nil || body.CalibrateTxGb != nil {
+			diffRx := nextRx - existing.trafficRxCycle
+			diffTx := nextTx - existing.trafficTxCycle
+			today := dayKeyCST(now)
+			if diffRx < 0 {
+				_, _ = tx.Exec("UPDATE traffic_daily SET rx_bytes = MAX(0, rx_bytes + ?) WHERE node_id = ? AND day = ?", diffRx, id, today)
+			}
+			if diffTx < 0 {
+				_, _ = tx.Exec("UPDATE traffic_daily SET tx_bytes = MAX(0, tx_bytes + ?) WHERE node_id = ? AND day = ?", diffTx, id, today)
+			}
+			cycleStart, _ := computeCycleBounds(now, resetDay)
+			startDay := dayKeyCST(cycleStart)
+			_, _ = tx.Exec("UPDATE traffic_daily SET rx_bytes = MIN(rx_bytes, ?), tx_bytes = MIN(tx_bytes, ?) WHERE node_id = ? AND day >= ?", nextRx, nextTx, id, startDay)
+		}
+		if err := tx.Commit(); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		InvalidateForecastCache(id)
 		updated, _ := srv.store.GetNodeByID(id)
 		var dto *NodeDto
 		if updated != nil {
@@ -657,22 +684,18 @@ func (srv *Server) routes() http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Missing Bearer token"})
 			return
 		}
-		node, err := srv.store.GetNodeByTokenHash(HashToken(rawToken))
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-		if node == nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid node token"})
-			return
-		}
 		var payload AgentReportPayload
 		if err := readJSON(r, &payload); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON payload"})
 			return
 		}
-		if err := srv.store.HandleAgentReport(node, payload, ClientIPFromRequest(r)); err != nil {
+		found, err := srv.store.HandleAgentReportByToken(HashToken(rawToken), payload, ClientIPFromRequest(r))
+		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if !found {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid node token"})
 			return
 		}
 		srv.hub.TriggerBroadcast()

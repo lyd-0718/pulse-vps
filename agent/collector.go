@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"os"
@@ -21,12 +23,15 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
-const AgentVersion = "1.1.0"
+const AgentVersion = "1.1.1"
 
 type Collector struct {
 	mu               sync.Mutex
 	dockerSock       string
 	netIface         string
+	bootID           string
+	runID            string
+	seq              uint64
 	prevRx           uint64
 	prevTx           uint64
 	prevAt           time.Time
@@ -45,12 +50,22 @@ type Collector struct {
 
 func NewCollector(dockerSock string, preferredIface string) *Collector {
 	iface := strings.TrimSpace(preferredIface)
-	if iface == "" && runtime.GOOS == "linux" {
-		iface = detectDefaultRouteIface()
+	var bootID string
+	if runtime.GOOS == "linux" {
+		if iface == "" {
+			iface = detectDefaultRouteIface()
+		}
+		if raw, err := os.ReadFile("/proc/sys/kernel/random/boot_id"); err == nil {
+			bootID = strings.TrimSpace(string(raw))
+		}
 	}
+	var rnd [8]byte
+	_, _ = rand.Read(rnd[:])
 	c := &Collector{
 		dockerSock: dockerSock,
 		netIface:   iface,
+		bootID:     bootID,
+		runID:      hex.EncodeToString(rnd[:]),
 	}
 	// Prime CPU percent and network baseline counters.
 	_, _ = cpu.Percent(0, false)
@@ -194,7 +209,16 @@ func (c *Collector) resolvePublicIP() string {
 }
 
 func (c *Collector) Collect(ctx context.Context, probes []NodeProbeResult) AgentReportPayload {
+	c.mu.Lock()
+	c.seq++
+	seq := c.seq
+	loaded := c.staticLoaded
+	c.mu.Unlock()
+
 	payload := AgentReportPayload{
+		BootID:       c.bootID,
+		RunID:        c.runID,
+		Seq:          seq,
 		Arch:         runtime.GOARCH,
 		AgentVersion: AgentVersion,
 		NetIface:     c.SelectedIface(),
@@ -204,10 +228,6 @@ func (c *Collector) Collect(ctx context.Context, probes []NodeProbeResult) Agent
 	if payload.Probes == nil {
 		payload.Probes = []NodeProbeResult{}
 	}
-
-	c.mu.Lock()
-	loaded := c.staticLoaded
-	c.mu.Unlock()
 
 	if !loaded {
 		var osName, arch, kernel, cpuModel string
@@ -303,6 +323,14 @@ func (c *Collector) Collect(ctx context.Context, probes []NodeProbeResult) Agent
 		c.prevTx = tx
 		c.prevAt = now
 		c.hasNetBaseline = true
+		c.mu.Unlock()
+	} else {
+		// Never report 0 cumulative bytes on a transient counter read failure when a baseline exists.
+		c.mu.Lock()
+		if c.hasNetBaseline {
+			payload.NetRxTotal = c.prevRx
+			payload.NetTxTotal = c.prevTx
+		}
 		c.mu.Unlock()
 	}
 

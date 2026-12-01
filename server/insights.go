@@ -626,6 +626,17 @@ var (
 	recentUsageCache = map[string]recentUsage{}
 )
 
+func InvalidateForecastCache(nodeID string) {
+	prefix := nodeID + "|"
+	recentUsageMu.Lock()
+	for k := range recentUsageCache {
+		if len(k) >= len(prefix) && k[:len(prefix)] == prefix {
+			delete(recentUsageCache, k)
+		}
+	}
+	recentUsageMu.Unlock()
+}
+
 // recentDailyUsage averages the last full days (up to 7) of counted traffic. It is cached for ten
 // minutes because the bootstrap payload that carries the forecast is rebuilt about once a second.
 func (s *Store) recentDailyUsage(nodeID, mode string, now int64) (int64, int) {
