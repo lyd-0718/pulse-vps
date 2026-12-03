@@ -607,6 +607,7 @@ func (srv *Server) routes() http.Handler {
 			SiteDomain      *string      `json:"siteDomain"`
 			PublicAccess    *string      `json:"publicAccess"`
 			DisplayCurrency *string      `json:"displayCurrency"`
+			QuickLinks      *[]QuickLink `json:"quickLinks"`
 			Alerts          *AlertConfig `json:"alerts"`
 		}
 		_ = readJSON(r, &body)
@@ -630,6 +631,32 @@ func (srv *Server) routes() http.Handler {
 		}
 		if body.DisplayCurrency != nil {
 			updates["display_currency"] = *body.DisplayCurrency
+		}
+		if body.QuickLinks != nil {
+			if len(*body.QuickLinks) > 12 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "快捷入口最多支持 12 条"})
+				return
+			}
+			cleaned := make([]QuickLink, 0, len(*body.QuickLinks))
+			for _, item := range *body.QuickLinks {
+				name := strings.TrimSpace(item.Name)
+				rawURL := strings.TrimSpace(item.URL)
+				if name == "" && rawURL == "" {
+					continue
+				}
+				if name == "" {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "快捷入口名称不能为空"})
+					return
+				}
+				cleanURL, ok := sanitizeHTTPURL(rawURL)
+				if !ok || cleanURL == "" {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": "快捷入口链接必须以 http:// 或 https:// 开头"})
+					return
+				}
+				cleaned = append(cleaned, QuickLink{Name: name, URL: cleanURL})
+			}
+			encoded, _ := json.Marshal(cleaned)
+			updates["quick_links_json"] = string(encoded)
 		}
 		if body.Alerts != nil {
 			a := body.Alerts

@@ -163,11 +163,17 @@ type AlertConfig struct {
 	NotifyEdgeDown bool   `json:"notifyEdgeDown"`
 }
 
+type QuickLink struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
 type SettingsDto struct {
 	SiteTitle       string       `json:"siteTitle"`
 	SiteDomain      string       `json:"siteDomain"`
 	PublicAccess    string       `json:"publicAccess"`
 	DisplayCurrency string       `json:"displayCurrency"`
+	QuickLinks      []QuickLink  `json:"quickLinks,omitempty"`
 	Alerts          *AlertConfig `json:"alerts,omitempty"`
 }
 

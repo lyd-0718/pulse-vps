@@ -201,11 +201,17 @@ export interface AlertConfig {
   notifyEdgeDown: boolean;
 }
 
+export interface QuickLink {
+  name: string;
+  url: string;
+}
+
 export interface SettingsDto {
   siteTitle: string;
   siteDomain: string;
   publicAccess: PublicAccessMode;
   displayCurrency: CurrencyCode;
+  quickLinks?: QuickLink[];
   alerts?: AlertConfig;
 }
 

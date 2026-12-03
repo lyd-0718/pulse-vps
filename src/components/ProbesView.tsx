@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Play, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, Play, Plus, Trash2 } from "lucide-react";
 import type { AvailabilityResponse, EdgeProbeRecord, NodeDto, ProbeTargetDto } from "../../shared/types";
 import { formatUptimePct, uptimePercent } from "../lib/insights";
 import { CertChip } from "./CertChip";
@@ -280,9 +280,22 @@ export function ProbesView({
                             boxShadow: `0 0 0 2.5px ${isHealthy ? "#34C75924" : "#FF3B3024"}`,
                           }}
                         />
-                        <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
-                          {target.name}
-                        </span>
+                        {/^https?:\/\//i.test(target.target) ? (
+                          <a
+                            href={target.target}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={`在新标签页打开 ${target.target}`}
+                            className="group inline-flex min-w-0 items-center gap-1 truncate text-[14px] font-semibold tracking-[-0.01em] text-[#1d1d1f] transition-colors hover:text-[#0058c4]"
+                          >
+                            <span className="truncate">{target.name}</span>
+                            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#434a59] opacity-65 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-[#0058c4] group-hover:opacity-100" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <span className="truncate text-[14px] font-semibold tracking-[-0.01em] text-[#1d1d1f]">
+                            {target.name}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 truncate font-mono-num text-[12px] text-[#434a59]">
                         {target.target}

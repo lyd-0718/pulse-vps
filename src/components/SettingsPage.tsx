@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, KeyRound, Lock } from "lucide-react";
-import type { CurrencyCode, PublicAccessMode, SettingsDto } from "../../shared/types";
+import { Eye, EyeOff, KeyRound, Lock, Plus, Trash2 } from "lucide-react";
+import type { CurrencyCode, PublicAccessMode, QuickLink, SettingsDto } from "../../shared/types";
 import { GlassSelect } from "./GlassSelect";
 
 interface SettingsPageProps {
@@ -26,6 +26,7 @@ export function SettingsPage({
   const [siteDomain, setSiteDomain] = useState(settings.siteDomain);
   const [publicAccess, setPublicAccess] = useState<PublicAccessMode>(settings.publicAccess);
   const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>(settings.displayCurrency);
+  const [quickLinks, setQuickLinks] = useState<QuickLink[]>(settings.quickLinks ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -38,18 +39,36 @@ export function SettingsPage({
   const [pwdError, setPwdError] = useState("");
   const [pwdSuccess, setPwdSuccess] = useState("");
 
+  const quickLinksKey = JSON.stringify(settings.quickLinks ?? []);
+
   useEffect(() => {
     setSiteTitle(settings.siteTitle);
     setSiteDomain(settings.siteDomain);
     setPublicAccess(settings.publicAccess);
     setDisplayCurrency(settings.displayCurrency);
-  }, [settings]);
+    setQuickLinks(settings.quickLinks ?? []);
+  }, [settings.siteTitle, settings.siteDomain, settings.publicAccess, settings.displayCurrency, quickLinksKey]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authenticated) return;
     setError("");
     setSaved(false);
+    const cleanedLinks: QuickLink[] = [];
+    for (const item of quickLinks) {
+      const name = item.name.trim();
+      const url = item.url.trim();
+      if (!name && !url) continue;
+      if (!name) {
+        setError("快捷入口名称不能为空");
+        return;
+      }
+      if (!/^https?:\/\/.+/i.test(url)) {
+        setError(`快捷入口「${name}」的链接需以 http:// 或 https:// 开头`);
+        return;
+      }
+      cleanedLinks.push({ name, url });
+    }
     setBusy(true);
     try {
       await onSave({
@@ -57,7 +76,9 @@ export function SettingsPage({
         siteDomain: siteDomain.trim(),
         publicAccess,
         displayCurrency,
+        quickLinks: cleanedLinks,
       });
+      setQuickLinks(cleanedLinks);
       setSaved(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存偏好设置失败，请重试");
@@ -180,6 +201,78 @@ export function SettingsPage({
               </div>
             </div>
           </div>
+
+          {authenticated && (
+            <div className="mt-5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[13.5px] font-semibold text-[#111827]">侧边栏快捷入口</h3>
+                  <p className="mt-0.5 text-[12px] text-[#3d4350]">
+                    仅管理员登录可见，可在左侧栏一键直达聚合订阅等关联服务
+                  </p>
+                </div>
+                {quickLinks.length < 12 && (
+                  <button
+                    type="button"
+                    onClick={() => setQuickLinks((prev) => [...prev, { name: "", url: "" }])}
+                    className="liquid-btn inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-full px-3 text-[12px] font-medium"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[#0058c4]" />
+                    <span>添加入口</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {quickLinks.length === 0 ? (
+                  <div className="liquid-inset rounded-[12px] px-3.5 py-3 text-[12px] text-[#434a59]">
+                    暂无快捷入口，点击右上角「添加入口」即可配置。
+                  </div>
+                ) : (
+                  quickLinks.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="liquid-inset grid grid-cols-1 gap-2 rounded-[12px] p-2.5 sm:grid-cols-[136px_minmax(0,1fr)_auto] sm:items-center"
+                    >
+                      <input
+                        type="text"
+                        value={item.name}
+                        onChange={(e) =>
+                          setQuickLinks((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
+                          )
+                        }
+                        aria-label={`快捷入口 ${idx + 1} 名称`}
+                        placeholder="名称，如聚合订阅"
+                        className="liquid-input w-full rounded-[10px] px-3 py-1.5 text-[14px] sm:text-[12.5px]"
+                      />
+                      <input
+                        type="url"
+                        value={item.url}
+                        onChange={(e) =>
+                          setQuickLinks((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, url: e.target.value } : row)),
+                          )
+                        }
+                        aria-label={`快捷入口 ${idx + 1} 链接`}
+                        placeholder="https://sub.ydiws.xyz/admin"
+                        className="liquid-input w-full rounded-[10px] px-3 py-1.5 font-mono-num text-[14px] sm:text-[12.5px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setQuickLinks((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={`删除快捷入口 ${item.name || idx + 1}`}
+                        title="删除"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center self-end rounded-full text-[#434a59] transition hover:bg-[#FF3B30]/10 hover:text-[#c41e14] sm:self-center"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
           {authenticated && (
             <div className="mt-5 flex flex-wrap items-center justify-end gap-3">

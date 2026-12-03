@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import {
   Activity,
+  ArrowUpRight,
   Box,
   CreditCard,
   LayoutDashboard,
@@ -9,9 +10,10 @@ import {
   PanelLeftClose,
   Plus,
   Settings,
+  Waypoints,
   X,
 } from "lucide-react";
-import type { NodeDto } from "../../shared/types";
+import type { NodeDto, QuickLink } from "../../shared/types";
 import { daysUntil } from "../lib/format";
 import { isNodeWarning } from "../lib/insights";
 import { AccessibleModal } from "./AccessibleModal";
@@ -42,6 +44,7 @@ interface SidebarProps {
   nodes: NodeDto[];
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  quickLinks: QuickLink[];
   probeCount: number;
   fleetDotColor: string;
   authenticated: boolean;
@@ -74,6 +77,7 @@ export function Sidebar({
   nodes,
   selectedNodeId,
   onSelectNode,
+  quickLinks,
   probeCount,
   fleetDotColor,
   authenticated,
@@ -106,6 +110,9 @@ export function Sidebar({
   const activeNavIndex =
     selectedNodeId === null ? NAV_DEFS.findIndex((item) => item.id === tab) : -1;
   const isSettingsActive = selectedNodeId === null && tab === "settings";
+  const validQuickLinks = quickLinks.filter(
+    (link) => link.name.trim() !== "" && /^https?:\/\//i.test(link.url.trim()),
+  );
 
   const renderInner = (isCompact: boolean, isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
@@ -328,6 +335,52 @@ export function Sidebar({
             )}
           </div>
         </div>
+
+        {/* External Service Quick Links (authenticated owner only) */}
+        {validQuickLinks.length > 0 && (
+          <div>
+            {!isCompact ? (
+              <div className="mb-1 flex h-7 items-center justify-between pr-1 pl-3">
+                <span className="ink-3 text-[11.5px] font-semibold">快捷入口</span>
+              </div>
+            ) : (
+              <div className="my-2" aria-hidden="true" />
+            )}
+            <div className="space-y-1">
+              {validQuickLinks.map((link) => (
+                <a
+                  key={`${link.name}-${link.url}`}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                  aria-label={isCompact ? `打开 ${link.name}` : undefined}
+                  title={`${link.name} · ${link.url}`}
+                  className={`group ink-2 flex min-h-[36px] w-full items-center rounded-[11px] text-[13px] transition-colors hover:bg-white/25 hover:text-[#111827] ${
+                    isCompact ? "justify-center px-0" : "justify-between gap-2 px-3 py-1.5"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Waypoints
+                      className="h-[17px] w-[17px] shrink-0 opacity-80 transition-colors group-hover:text-[#0058c4] group-hover:opacity-100"
+                      strokeWidth={1.9}
+                      aria-hidden="true"
+                    />
+                    {!isCompact && <span className="truncate font-medium">{link.name}</span>}
+                  </span>
+                  {!isCompact && (
+                    <ArrowUpRight
+                      className="ink-3 h-3.5 w-3.5 shrink-0 opacity-65 transition-transform duration-150 group-hover:translate-x-[1px] group-hover:-translate-y-[1px] group-hover:text-[#0058c4] group-hover:opacity-100"
+                      aria-hidden="true"
+                    />
+                  )}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom Utility Footer (borderless tonal spacing) */}

@@ -65,6 +65,7 @@ func (s *Store) migrate() error {
 			('site_domain', 'vps.ydiws.xyz'),
 			('public_access', 'masked'),
 			('display_currency', 'CNY'),
+			('quick_links_json', '[{"name":"聚合订阅","url":"https://sub.ydiws.xyz/admin"}]'),
 			('alert_enabled', '0'),
 			('alert_channel', 'telegram'),
 			('alert_webhook_url', ''),
@@ -302,6 +303,20 @@ func (s *Store) ReadSettings(includeSecrets bool) (SettingsDto, error) {
 		DisplayCurrency: get("display_currency", "CNY"),
 	}
 	if includeSecrets {
+		links := []QuickLink{}
+		if raw := strings.TrimSpace(m["quick_links_json"]); raw != "" {
+			var parsed []QuickLink
+			if err := json.Unmarshal([]byte(raw), &parsed); err == nil {
+				for _, item := range parsed {
+					name := strings.TrimSpace(item.Name)
+					cleanURL, ok := sanitizeHTTPURL(item.URL)
+					if name != "" && cleanURL != "" && ok {
+						links = append(links, QuickLink{Name: name, URL: cleanURL})
+					}
+				}
+			}
+		}
+		dto.QuickLinks = links
 		dto.Alerts = &AlertConfig{
 			Enabled:        m["alert_enabled"] == "1",
 			Channel:        get("alert_channel", "telegram"),

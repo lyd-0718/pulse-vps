@@ -727,6 +727,7 @@ export function App() {
         nodes={activeData.nodes}
         selectedNodeId={selectedNodeId}
         onSelectNode={openNodePage}
+        quickLinks={activeData.settings.quickLinks ?? []}
         probeCount={activeData.probeTargets.length}
         fleetDotColor={fleetDotColor}
         authenticated={isAuthenticatedLive}
