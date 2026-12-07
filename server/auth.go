@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,9 +24,11 @@ type AuthManager struct {
 	envPassword  string
 	passwordHash string // format: pbkdf2_sha256$<iter>$<salt_hex>$<dk_hex>
 	jwtSecret    string
+	memberSecret string // isolated from admin jwtSecret
 
-	mu       sync.Mutex
-	failures map[string][]time.Time
+	mu         sync.Mutex
+	failures   map[string][]time.Time
+	rotateHits map[string][]time.Time
 }
 
 func NewAuthManager(adminPassword, jwtSecret string) *AuthManager {
@@ -35,26 +38,38 @@ func NewAuthManager(adminPassword, jwtSecret string) *AuthManager {
 	if strings.TrimSpace(jwtSecret) == "" {
 		jwtSecret = adminPassword
 	}
+	// Derive a distinct default member signing key before LoadFromStore persists a random one.
+	memberFallback := sha256.Sum256([]byte("prism-member-isolated:" + jwtSecret))
 	return &AuthManager{
-		envPassword: adminPassword,
-		jwtSecret:   jwtSecret,
-		failures:    make(map[string][]time.Time),
+		envPassword:  adminPassword,
+		jwtSecret:    jwtSecret,
+		memberSecret: hex.EncodeToString(memberFallback[:]),
+		failures:     make(map[string][]time.Time),
+		rotateHits:   make(map[string][]time.Time),
 	}
 }
 
-// LoadFromStore restores persisted password hash and rotated JWT secret from SQLite settings.
+// LoadFromStore restores persisted password hash and rotated JWT secrets from SQLite settings.
 func (a *AuthManager) LoadFromStore(store *Store) {
 	if store == nil {
 		return
 	}
 	a.rw.Lock()
-	defer a.rw.Unlock()
 	if h := strings.TrimSpace(store.GetSetting("admin_password_hash")); h != "" {
 		a.passwordHash = h
 	}
 	if s := strings.TrimSpace(store.GetSetting("admin_jwt_secret")); s != "" {
 		a.jwtSecret = s
 	}
+	ms := strings.TrimSpace(store.GetSetting("member_jwt_secret"))
+	if ms == "" {
+		buf := make([]byte, 32)
+		_, _ = rand.Read(buf)
+		ms = hex.EncodeToString(buf)
+		_ = store.UpdateSettings(map[string]string{"member_jwt_secret": ms})
+	}
+	a.memberSecret = ms
+	a.rw.Unlock()
 }
 
 // pbkdf2SHA256 derives a 32-byte key using standard RFC 2898 PBKDF2-HMAC-SHA256 (stdlib only).
@@ -185,6 +200,27 @@ func (a *AuthManager) ClearLoginFailures(ip string) {
 	delete(a.failures, ip)
 }
 
+// AllowMemberRotate enforces a sliding-window limit of 3 self-service rotations per hour per member.
+func (a *AuthManager) AllowMemberRotate(memberID string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	cutoff := now.Add(-1 * time.Hour)
+	list := a.rotateHits[memberID]
+	kept := list[:0]
+	for _, ts := range list {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= 3 {
+		a.rotateHits[memberID] = kept
+		return false
+	}
+	a.rotateHits[memberID] = append(kept, now)
+	return true
+}
+
 func (a *AuthManager) VerifyPassword(password string) bool {
 	a.rw.RLock()
 	hash := a.passwordHash
@@ -259,6 +295,103 @@ func (a *AuthManager) VerifyToken(token string) bool {
 	return parsed.Sub == "admin" && parsed.Exp > time.Now().UnixMilli()
 }
 
+type MemberTokenPayload struct {
+	Typ string `json:"typ"` // "member"
+	Mid string `json:"mid"` // member id
+	SV  int    `json:"sv"`  // session_version
+	Exp int64  `json:"exp"` // unix ms
+}
+
+type OAuthStatePayload struct {
+	Typ      string `json:"typ"` // "lark_oauth"
+	State    string `json:"st"`
+	Verifier string `json:"cv"`
+	Exp      int64  `json:"exp"`
+}
+
+func (a *AuthManager) signWithMemberSecret(payload any) string {
+	a.rw.RLock()
+	secret := a.memberSecret
+	a.rw.RUnlock()
+
+	raw, _ := json.Marshal(payload)
+	payloadB64 := base64.RawURLEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(payloadB64))
+	sigB64 := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return payloadB64 + "." + sigB64
+}
+
+func (a *AuthManager) verifyWithMemberSecret(token string, dst any) bool {
+	token = strings.TrimSpace(token)
+	parts := strings.SplitN(token, ".", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return false
+	}
+	a.rw.RLock()
+	secret := a.memberSecret
+	a.rw.RUnlock()
+
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(parts[0]))
+	expectedSig := mac.Sum(nil)
+
+	gotSig, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	if !hmac.Equal(gotSig, expectedSig) {
+		return false
+	}
+	rawPayload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return false
+	}
+	return json.Unmarshal(rawPayload, dst) == nil
+}
+
+func (a *AuthManager) SignMemberToken(memberID string, sessionVersion int, ttl time.Duration) (string, int64) {
+	exp := time.Now().Add(ttl).UnixMilli()
+	tok := a.signWithMemberSecret(MemberTokenPayload{
+		Typ: "member",
+		Mid: memberID,
+		SV:  sessionVersion,
+		Exp: exp,
+	})
+	return tok, exp
+}
+
+func (a *AuthManager) VerifyMemberToken(token string) (*MemberTokenPayload, bool) {
+	var parsed MemberTokenPayload
+	if !a.verifyWithMemberSecret(token, &parsed) {
+		return nil, false
+	}
+	if parsed.Typ != "member" || parsed.Mid == "" || parsed.SV < 1 || parsed.Exp <= time.Now().UnixMilli() {
+		return nil, false
+	}
+	return &parsed, true
+}
+
+func (a *AuthManager) SignOAuthState(state, verifier string, ttl time.Duration) string {
+	return a.signWithMemberSecret(OAuthStatePayload{
+		Typ:      "lark_oauth",
+		State:    state,
+		Verifier: verifier,
+		Exp:      time.Now().Add(ttl).UnixMilli(),
+	})
+}
+
+func (a *AuthManager) VerifyOAuthState(token string) (*OAuthStatePayload, bool) {
+	var parsed OAuthStatePayload
+	if !a.verifyWithMemberSecret(token, &parsed) {
+		return nil, false
+	}
+	if parsed.Typ != "lark_oauth" || parsed.State == "" || parsed.Verifier == "" || parsed.Exp <= time.Now().UnixMilli() {
+		return nil, false
+	}
+	return &parsed, true
+}
+
 func ExtractBearerToken(r *http.Request) string {
 	auth := strings.TrimSpace(r.Header.Get("Authorization"))
 	if len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
@@ -267,22 +400,50 @@ func ExtractBearerToken(r *http.Request) string {
 	return ""
 }
 
-func ClientIPFromRequest(r *http.Request) string {
-	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
-		return cf
+func parseRemoteHost(remoteAddr string) string {
+	remoteAddr = strings.TrimSpace(remoteAddr)
+	if remoteAddr == "" {
+		return ""
 	}
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		parts := strings.Split(xff, ",")
-		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" {
-			return strings.TrimSpace(parts[0])
+	if host, _, err := net.SplitHostPort(remoteAddr); err == nil {
+		return strings.Trim(host, "[]")
+	}
+	return strings.Trim(remoteAddr, "[]")
+}
+
+func isLoopbackHost(host string) bool {
+	ip := net.ParseIP(strings.TrimSpace(host))
+	return ip != nil && ip.IsLoopback()
+}
+
+// ClientIPFromRequest trusts proxy headers ONLY when the TCP peer is a local loopback reverse proxy
+// (e.g. Caddy on 127.0.0.1 / ::1), and takes the rightmost X-Forwarded-For hop appended by that proxy
+// so remote clients cannot spoof XFF or CF-Connecting-IP to bypass login rate limits or poison logs.
+func ClientIPFromRequest(r *http.Request) string {
+	peer := parseRemoteHost(r.RemoteAddr)
+	if isLoopbackHost(peer) {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				cand := strings.TrimSpace(parts[i])
+				if cand != "" {
+					return cand
+				}
+			}
+		}
+		if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
+			return xr
 		}
 	}
-	if xr := strings.TrimSpace(r.Header.Get("X-Real-IP")); xr != "" {
-		return xr
+	return peer
+}
+
+func IsRequestHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
 	}
-	host := r.RemoteAddr
-	if idx := strings.LastIndex(host, ":"); idx > 0 {
-		host = host[:idx]
+	if isLoopbackHost(parseRemoteHost(r.RemoteAddr)) {
+		return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 	}
-	return strings.Trim(host, "[]")
+	return false
 }

@@ -1,11 +1,22 @@
 import type {
   AvailabilityResponse,
   BootstrapResponse,
+  EmbedSessionResponse,
   HistoryPoint,
+  LegacyImportItem,
+  LegacyProfileDto,
+  MeResponse,
+  MemberAuditDto,
+  MemberDto,
+  MembersListResponse,
+  MemberUpsertPayload,
   NodeDto,
   NodeUpsertPayload,
   ProbeTargetDto,
   SettingsDto,
+  SubHitDto,
+  SubRoleDto,
+  SubSyncStatusDto,
 } from "../../shared/types";
 
 const TOKEN_KEY = "pulsevps_admin_token";
@@ -164,4 +175,116 @@ export function buildWebSocketUrl(): string {
   const token = getStoredToken();
   const qs = token ? `?token=${encodeURIComponent(token)}` : "";
   return `${proto}//${window.location.host}/api/ws${qs}`;
+}
+
+/* ---------- Admin Team & Subscription APIs ---------- */
+
+export function fetchMembers(refresh = false): Promise<MembersListResponse> {
+  return request(`/api/members${refresh ? "?refresh=1" : ""}`);
+}
+
+export function createMember(payload: MemberUpsertPayload): Promise<{ member: MemberDto; sync: SubSyncStatusDto }> {
+  return request("/api/members", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function updateMember(
+  id: string,
+  payload: MemberUpsertPayload,
+): Promise<{ member: MemberDto; sync: SubSyncStatusDto }> {
+  return request(`/api/members/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function deleteMember(id: string): Promise<{ ok: boolean; sync: SubSyncStatusDto }> {
+  return request(`/api/members/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function rotateMemberToken(id: string): Promise<{ member: MemberDto; sync: SubSyncStatusDto }> {
+  return request(`/api/members/${encodeURIComponent(id)}/rotate-token`, { method: "POST" });
+}
+
+export function fetchMemberHits(id: string): Promise<{ id: string; hits: SubHitDto[] }> {
+  return request(`/api/members/${encodeURIComponent(id)}/hits`);
+}
+
+export function fetchMemberAudit(memberId?: string, limit = 80): Promise<{ logs: MemberAuditDto[] }> {
+  const qs = new URLSearchParams();
+  if (memberId) qs.set("memberId", memberId);
+  qs.set("limit", String(limit));
+  return request(`/api/members/audit?${qs.toString()}`);
+}
+
+export function updateMemberSettings(payload: {
+  autoProvision?: boolean;
+  defaultRoleId?: string;
+}): Promise<{ ok: boolean; sync: SubSyncStatusDto }> {
+  return request("/api/members/settings", { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function syncMembersNow(
+  allowEmpty = false,
+): Promise<{ ok: boolean; count: number; hash: string; sync: SubSyncStatusDto }> {
+  return request("/api/members/sync-now", { method: "POST", body: JSON.stringify({ allowEmpty }) });
+}
+
+export function fetchLegacyPreview(): Promise<{
+  profiles: LegacyProfileDto[];
+  roles: SubRoleDto[];
+  workerManaged: boolean;
+}> {
+  return request("/api/members/legacy-preview");
+}
+
+export function importLegacyMembers(
+  items: LegacyImportItem[],
+): Promise<{ ok: boolean; imported: number; sync: SubSyncStatusDto; syncWarning?: string }> {
+  return request("/api/members/import-legacy", { method: "POST", body: JSON.stringify({ items }) });
+}
+
+export function createSubEmbedSession(): Promise<EmbedSessionResponse> {
+  return request("/api/sub/embed-session", { method: "POST", body: JSON.stringify({}) });
+}
+
+/* ---------- Employee Self-Service Cookie APIs (/me) ---------- */
+
+async function memberRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type") && init.body) {
+    headers.set("Content-Type", "application/json");
+  }
+  let resp: Response;
+  try {
+    resp = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  } catch {
+    throw new ApiError("网络连接中断，请稍后重试", 0);
+  }
+  const text = await resp.text();
+  let json: unknown = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = { error: text };
+  }
+  if (!resp.ok) {
+    const serverErr = (json as { error?: string })?.error;
+    throw new ApiError(friendlyStatusError(resp.status, serverErr), resp.status);
+  }
+  return json as T;
+}
+
+export function fetchMe(): Promise<MeResponse> {
+  return memberRequest<MeResponse>("/api/me");
+}
+
+export function rotateMyToken(): Promise<{
+  ok: boolean;
+  subToken: string;
+  subTokenHint: string;
+  subTokenRotatedAt: number;
+  syncNotice: boolean;
+}> {
+  return memberRequest("/api/me/rotate-token", { method: "POST", body: JSON.stringify({}) });
+}
+
+export function logoutMe(): Promise<{ ok: boolean }> {
+  return memberRequest("/api/me/logout", { method: "POST", body: JSON.stringify({}) });
 }

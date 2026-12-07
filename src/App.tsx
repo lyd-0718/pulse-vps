@@ -50,8 +50,10 @@ import {
 import { NodeCard } from "./components/NodeCard";
 import { NodeDetailPage } from "./components/NodeDetailPage";
 import { ProbesView } from "./components/ProbesView";
+import { RulesEmbedView } from "./components/RulesEmbedView";
 import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar, type TabId } from "./components/Sidebar";
+import { TeamView } from "./components/TeamView";
 import { LeafSegmentedControl } from "./components/ui-moments/LeafSegmentedControl";
 import { RollingNumber } from "./components/ui-moments/RollingNumber";
 
@@ -68,6 +70,8 @@ const TAB_TITLES: Record<TabId, string> = {
   probes: "网络与拨测",
   containers: "容器进程",
   billing: "资产与账单",
+  team: "团队与订阅",
+  rules: "规则与节点",
   settings: "偏好设置",
 };
 
@@ -78,7 +82,15 @@ const STATUS_OPTIONS: ReadonlyArray<{ id: StatusFilter; label: string }> = [
   { id: "offline", label: "离线" },
 ];
 
-const VALID_TABS: ReadonlySet<TabId> = new Set(["overview", "probes", "containers", "billing", "settings"]);
+const VALID_TABS: ReadonlySet<TabId> = new Set([
+  "overview",
+  "probes",
+  "containers",
+  "billing",
+  "team",
+  "rules",
+  "settings",
+]);
 
 function parseHashRoute(): { tab: TabId; nodeId: string | null } {
   try {
@@ -118,6 +130,7 @@ export function App() {
   const [refreshingLive, setRefreshingLive] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectSeq, setWsReconnectSeq] = useState(0);
+  const [wsPaused, setWsPaused] = useState(false);
   const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
   const [speedUnit, setSpeedUnit] = useState<SpeedUnit>(() => {
     try {
@@ -255,9 +268,36 @@ export function App() {
 
   const canStreamLive = liveData !== null && !liveData.requiresAuth;
 
+  // Pause background WebSocket streaming after 30s hidden via visibilitychange ONLY
+  // (never window.blur, because focusing inside the embedded rules iframe blurs the parent window).
+  useEffect(() => {
+    let pauseTimer: number | null = null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (pauseTimer === null) {
+          pauseTimer = window.setTimeout(() => {
+            pauseTimer = null;
+            if (document.hidden) setWsPaused(true);
+          }, 30_000);
+        }
+      } else {
+        if (pauseTimer !== null) {
+          window.clearTimeout(pauseTimer);
+          pauseTimer = null;
+        }
+        setWsPaused(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (pauseTimer !== null) window.clearTimeout(pauseTimer);
+    };
+  }, []);
+
   // WebSocket real-time streaming with automatic reconnect (falls back to HTTP polling if unavailable)
   useEffect(() => {
-    if (!canStreamLive) {
+    if (!canStreamLive || wsPaused) {
       setWsConnected(false);
       return;
     }
@@ -307,11 +347,11 @@ export function App() {
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       ws?.close();
     };
-  }, [canStreamLive, wsReconnectSeq]);
+  }, [canStreamLive, wsPaused, wsReconnectSeq]);
 
-  // Fallback HTTP polling ONLY when WebSocket is disconnected and authorized
+  // Fallback HTTP polling ONLY when WebSocket is disconnected, visible, and authorized
   useEffect(() => {
-    if (wsConnected || !canStreamLive) return;
+    if (wsConnected || wsPaused || !canStreamLive) return;
     const onVisibility = () => {
       if (!document.hidden) loadLive();
     };
@@ -347,6 +387,8 @@ export function App() {
       else if (e.key === "2") navigateTab("probes");
       else if (e.key === "3") navigateTab("containers");
       else if (e.key === "4") navigateTab("billing");
+      else if (e.key === "5" && liveData?.authenticated) navigateTab("team");
+      else if (e.key === "6" && liveData?.authenticated) navigateTab("rules");
       else if (e.key === "/" && tab === "overview" && !selectedNodeId) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -356,7 +398,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [loginOpen, nodeFormOpen, probeModalOpen, installModal, confirmState, selectedNodeId, tab, navigateTab, loadLive]);
+  }, [loginOpen, nodeFormOpen, probeModalOpen, installModal, confirmState, selectedNodeId, tab, navigateTab, loadLive, liveData?.authenticated]);
 
   // Per-day availability changes slowly and is a heavier read than the live feed, so it is fetched
   // on its own and refreshed every five minutes. Host cards, host pages and site rows draw it.
@@ -708,6 +750,13 @@ export function App() {
           <p className="mt-5 text-center text-[11.5px] text-[#414d61]">
             独立自托管 · 会话令牌加密保护
           </p>
+
+          <div className="mt-4 border-t border-[#0f172a]/[0.07] pt-3.5 text-center text-[12px] text-[#414d61]">
+            公司员工自助领取 VPN 订阅？{" "}
+            <a href="/me" className="font-medium text-[#0058c4] transition hover:underline">
+              前往 /me 使用 Lark 登录 →
+            </a>
+          </div>
         </main>
       </div>
     );
@@ -806,30 +855,34 @@ export function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => loadLive(true)}
-              disabled={refreshingLive}
-              aria-label="手动刷新实时数据"
-              title="手动刷新实时数据 (快捷键 R)"
-              className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? "animate-spin text-[#0058c4]" : "opacity-75"}`} />
-              <span className="hidden sm:inline">刷新</span>
-            </button>
-
-            {isAuthenticatedLive ? (
+            {!(tab === "team" || tab === "rules") && (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingNode(null);
-                  setNodeFormOpen(true);
-                }}
-                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium"
+                onClick={() => loadLive(true)}
+                disabled={refreshingLive}
+                aria-label="手动刷新实时数据"
+                title="手动刷新实时数据 (快捷键 R)"
+                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium disabled:opacity-50"
               >
-                <Plus className="h-3.5 w-3.5 opacity-75" />
-                <span>添加主机</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? "animate-spin text-[#0058c4]" : "opacity-75"}`} />
+                <span className="hidden sm:inline">刷新</span>
               </button>
+            )}
+
+            {isAuthenticatedLive ? (
+              !(tab === "team" || tab === "rules") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingNode(null);
+                    setNodeFormOpen(true);
+                  }}
+                  className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium"
+                >
+                  <Plus className="h-3.5 w-3.5 opacity-75" />
+                  <span>添加主机</span>
+                </button>
+              )
             ) : (
               <button
                 type="button"
@@ -844,12 +897,18 @@ export function App() {
         </header>
 
         {/* Soft edge where the scroll pane is clipped under the header (header is 72px tall) */}
-        <div aria-hidden="true" className="scroll-edge-blur pointer-events-none absolute top-[58px] right-0 left-0 z-10 h-[30px]" />
+        {!(tab === "rules" && !selectedNode && isAuthenticatedLive) && (
+          <div aria-hidden="true" className="scroll-edge-blur pointer-events-none absolute top-[58px] right-0 left-0 z-10 h-[30px]" />
+        )}
 
         {/* The ONLY Scrollable Pane (sidebar & topbar remain 100% locked!) */}
         <main
           ref={mainScrollRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:space-y-6 lg:px-7 lg:pt-5 lg:pb-7"
+          className={
+            tab === "rules" && !selectedNode && isAuthenticatedLive
+              ? "flex min-h-0 flex-1 flex-col overflow-hidden p-0"
+              : "min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-5 px-4 pt-4 pb-6 sm:px-6 lg:space-y-6 lg:px-7 lg:pt-5 lg:pb-7"
+          }
         >
         {liveError && (
           <div
@@ -1208,6 +1267,44 @@ export function App() {
                 }}
                 onSelectNode={openNodePage}
               />
+            )}
+
+            {tab === "team" && (
+              isAuthenticatedLive ? (
+                <TeamView onToast={showToast} />
+              ) : (
+                <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
+                  <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
+                  <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">需要管理员权限</h2>
+                  <p className="mt-1 text-[13px] text-[#3d4350]">请先登录管理员账号管理团队成员与订阅。</p>
+                  <button
+                    type="button"
+                    onClick={() => setLoginOpen(true)}
+                    className="liquid-btn-primary mt-5 min-h-[44px] rounded-full px-6 text-[13.5px] font-medium"
+                  >
+                    立即登录
+                  </button>
+                </div>
+              )
+            )}
+
+            {tab === "rules" && (
+              isAuthenticatedLive ? (
+                <RulesEmbedView />
+              ) : (
+                <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
+                  <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
+                  <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">需要管理员权限</h2>
+                  <p className="mt-1 text-[13px] text-[#3d4350]">请先登录管理员账号管理节点与分流规则。</p>
+                  <button
+                    type="button"
+                    onClick={() => setLoginOpen(true)}
+                    className="liquid-btn-primary mt-5 min-h-[44px] rounded-full px-6 text-[13.5px] font-medium"
+                  >
+                    立即登录
+                  </button>
+                </div>
+              )
             )}
 
             {tab === "settings" && (

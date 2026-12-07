@@ -221,3 +221,121 @@ type AgentReportPayload struct {
 	Containers   []ContainerInfo   `json:"containers"`
 	Probes       []NodeProbeResult `json:"probes"`
 }
+
+type MemberDto struct {
+	ID                string `json:"id"`
+	Kind              string `json:"kind"` // human | device
+	LarkOpenID        string `json:"larkOpenId,omitempty"`
+	LarkBound         bool   `json:"larkBound"`
+	Name              string `json:"name"`
+	Email             string `json:"email,omitempty"`
+	AvatarURL         string `json:"avatarUrl,omitempty"`
+	Status            string `json:"status"` // active | disabled
+	RoleID            string `json:"roleId"`
+	SubToken          string `json:"subToken,omitempty"`
+	SubTokenHint      string `json:"subTokenHint"`
+	SubTokenRotatedAt int64  `json:"subTokenRotatedAt"`
+	LegacyProfileID   string `json:"legacyProfileId,omitempty"`
+	LastLoginAt       int64  `json:"lastLoginAt"`
+	CreatedAt         int64  `json:"createdAt"`
+	UpdatedAt         int64  `json:"updatedAt"`
+	Notes             string `json:"notes,omitempty"`
+}
+
+type MemberUpsertPayload struct {
+	Kind   *string `json:"kind"`
+	Name   *string `json:"name"`
+	Email  *string `json:"email"`
+	RoleID *string `json:"roleId"`
+	Status *string `json:"status"`
+	Notes  *string `json:"notes"`
+}
+
+type MemberAuditDto struct {
+	ID             int64  `json:"id"`
+	ActorType      string `json:"actorType"`
+	ActorID        string `json:"actorId"`
+	Action         string `json:"action"`
+	TargetMemberID string `json:"targetMemberId,omitempty"`
+	DetailJSON     string `json:"detailJson,omitempty"`
+	IP             string `json:"ip,omitempty"`
+	CreatedAt      int64  `json:"createdAt"`
+}
+
+type SubRoleDto struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	Mode          string `json:"mode"`
+	HasRestricted bool   `json:"hasRestricted"`
+	MemberCount   int    `json:"memberCount"`
+}
+
+type SubHitDto struct {
+	UA      string `json:"ua"`
+	IP      string `json:"ip"`
+	Fmt     string `json:"fmt"`
+	At      int64  `json:"at"`
+	First   int64  `json:"first"`
+	Country string `json:"country,omitempty"`
+	City    string `json:"city,omitempty"`
+}
+
+type SubSyncStatusDto struct {
+	Configured     bool   `json:"configured"`
+	WorkerURL      string `json:"workerUrl,omitempty"`
+	WorkerManaged  bool   `json:"workerManaged"`
+	Dirty          bool   `json:"dirty"`
+	Hash           string `json:"hash,omitempty"`
+	LastSyncedAt   int64  `json:"lastSyncedAt"`
+	LastError      string `json:"lastError,omitempty"`
+	LarkEnabled    bool   `json:"larkEnabled"`
+	AutoProvision  bool   `json:"autoProvision"`
+	DefaultRoleID  string `json:"defaultRoleId"`
+	AllowedDomains string `json:"allowedDomains,omitempty"`
+}
+
+type LegacyProfileDto struct {
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Token           string `json:"token"`
+	Enabled         bool   `json:"enabled"`
+	RoleID          string `json:"roleId,omitempty"`
+	Mode            string `json:"mode,omitempty"`
+	Note            string `json:"note,omitempty"`
+	HasCustomPols   bool   `json:"hasCustomPols"`
+	AlreadyImported bool   `json:"alreadyImported"`
+}
+
+type LegacyImportItem struct {
+	LegacyID string `json:"legacyId"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Email    string `json:"email"`
+	RoleID   string `json:"roleId"`
+	Status   string `json:"status"`
+	Notes    string `json:"notes"`
+}
+
+type MeResponse struct {
+	Authenticated bool        `json:"authenticated"`
+	LarkEnabled   bool        `json:"larkEnabled"`
+	SubWorkerURL  string      `json:"subWorkerUrl,omitempty"`
+	Member        *MemberDto  `json:"member,omitempty"`
+	Role          *SubRoleDto `json:"role,omitempty"`
+	SyncNotice    bool        `json:"syncNotice,omitempty"`
+	SiteTitle     string      `json:"siteTitle"`
+}
+
+type MembersListResponse struct {
+	Members []MemberDto      `json:"members"`
+	Roles   []SubRoleDto     `json:"roles"`
+	Sync    SubSyncStatusDto `json:"sync"`
+}
+
+type EmbedSessionResponse struct {
+	URL        string `json:"url"`
+	DirectURL  string `json:"directUrl"`
+	ExpiresAt  int64  `json:"expiresAt"`
+	Configured bool   `json:"configured"`
+}

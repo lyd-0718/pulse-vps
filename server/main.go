@@ -28,6 +28,8 @@ type Server struct {
 	auth              *AuthManager
 	hub               *WSHub
 	alerts            *AlertEngine
+	lark              *LarkConfig
+	subSync           *SubSyncClient
 	agentDownloadBase string
 	webFS             fs.FS
 }
@@ -76,6 +78,8 @@ func (srv *Server) routes() http.Handler {
 	})
 
 	mux.HandleFunc("GET /api/ws", srv.hub.ServeWS)
+
+	srv.registerMemberRoutes(mux)
 
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		ip := ClientIPFromRequest(r)
@@ -758,6 +762,7 @@ func (srv *Server) routes() http.Handler {
 			cleanPath = "index.html"
 		}
 		if _, err := fs.Stat(srv.webFS, cleanPath); err == nil {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
 			if strings.HasPrefix(cleanPath, "assets/") {
 				// Hashed bundles never change in place.
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -765,6 +770,10 @@ func (srv *Server) routes() http.Handler {
 				// index.html and other un-hashed files must be revalidated on every load,
 				// otherwise browsers keep an old shell pointing at stale bundles after a deploy.
 				w.Header().Set("Cache-Control", "no-cache")
+				if strings.HasSuffix(cleanPath, ".html") {
+					w.Header().Set("X-Frame-Options", "DENY")
+					w.Header().Set("Referrer-Policy", "no-referrer")
+				}
 			}
 			fileServer.ServeHTTP(w, r)
 			return
@@ -776,6 +785,9 @@ func (srv *Server) routes() http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(indexBytes)
 	})
@@ -817,6 +829,11 @@ func main() {
 	auth.LoadFromStore(store)
 	hub := NewWSHub(store, auth)
 	alerts := NewAlertEngine(store)
+	larkCfg := LarkConfigFromEnv()
+	if missing := larkCfg.MissingFields(); len(missing) > 0 {
+		log.Printf("WARNING: Lark OAuth partially configured; disabled until all required vars are set (missing: %s)", strings.Join(missing, ", "))
+	}
+	subSync := NewSubSyncClient(SubSyncConfigFromEnv(), store)
 
 	var webFS fs.FS
 	if *webDir != "" {
@@ -838,12 +855,16 @@ func main() {
 		auth:              auth,
 		hub:               hub,
 		alerts:            alerts,
+		lark:              larkCfg,
+		subSync:           subSync,
 		agentDownloadBase: *downloadBase,
 		webFS:             webFS,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	subSync.Start(ctx)
 
 	// Background loop 1: Edge HTTP prober (every 2 min)
 	go func() {

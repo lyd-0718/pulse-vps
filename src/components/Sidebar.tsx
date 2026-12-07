@@ -10,6 +10,8 @@ import {
   PanelLeftClose,
   Plus,
   Settings,
+  SlidersHorizontal,
+  Users,
   Waypoints,
   X,
 } from "lucide-react";
@@ -34,7 +36,7 @@ function NavLens({ index }: { index: number }) {
   );
 }
 
-export type TabId = "overview" | "probes" | "containers" | "billing" | "settings";
+export type TabId = "overview" | "probes" | "containers" | "billing" | "team" | "rules" | "settings";
 
 interface SidebarProps {
   siteTitle: string;
@@ -62,11 +64,14 @@ const NAV_DEFS: ReadonlyArray<{
   label: string;
   shortcut: string;
   icon: typeof LayoutDashboard;
+  adminOnly?: boolean;
 }> = [
   { id: "overview", label: "主机总览", shortcut: "1", icon: LayoutDashboard },
   { id: "probes", label: "网络拨测", shortcut: "2", icon: Activity },
   { id: "containers", label: "容器进程", shortcut: "3", icon: Box },
   { id: "billing", label: "资产账单", shortcut: "4", icon: CreditCard },
+  { id: "team", label: "团队与订阅", shortcut: "5", icon: Users, adminOnly: true },
+  { id: "rules", label: "规则与节点", shortcut: "6", icon: SlidersHorizontal, adminOnly: true },
 ];
 
 export function Sidebar({
@@ -107,8 +112,9 @@ export function Sidebar({
     return null;
   };
 
+  const visibleNavDefs = NAV_DEFS.filter((item) => !item.adminOnly || authenticated);
   const activeNavIndex =
-    selectedNodeId === null ? NAV_DEFS.findIndex((item) => item.id === tab) : -1;
+    selectedNodeId === null ? visibleNavDefs.findIndex((item) => item.id === tab) : -1;
   const isSettingsActive = selectedNodeId === null && tab === "settings";
   const validQuickLinks = quickLinks.filter(
     (link) => link.name.trim() !== "" && /^https?:\/\//i.test(link.url.trim()),
@@ -188,7 +194,7 @@ export function Sidebar({
         <nav aria-label="主导航">
           <div className="relative flex flex-col gap-1">
             {activeNavIndex >= 0 && <NavLens index={activeNavIndex} />}
-            {NAV_DEFS.map((item) => {
+            {visibleNavDefs.map((item) => {
               const Icon = item.icon;
               const active = selectedNodeId === null && tab === item.id;
               const badge = badgeFor(item.id);

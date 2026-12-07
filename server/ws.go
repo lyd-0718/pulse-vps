@@ -13,7 +13,7 @@ import (
 type wsClient struct {
 	conn          *websocket.Conn
 	authenticated bool
-	send          chan []byte
+	send          chan *websocket.PreparedMessage
 }
 
 type WSHub struct {
@@ -33,8 +33,9 @@ func NewWSHub(store *Store, auth *AuthManager) *WSHub {
 		clients:  make(map[*wsClient]struct{}),
 		notifyCh: make(chan struct{}, 1),
 		upgrader: websocket.Upgrader{
-			ReadBufferSize:  1024,
-			WriteBufferSize: 16 * 1024,
+			ReadBufferSize:    1024,
+			WriteBufferSize:   16 * 1024,
+			EnableCompression: true,
 			CheckOrigin: func(r *http.Request) bool {
 				return true
 			},
@@ -52,9 +53,9 @@ func (h *WSHub) TriggerBroadcast() {
 }
 
 func (h *WSHub) loop() {
-	// Debounce bursts of agent heartbeats so browsers receive crisp <= 1 Hz snapshots
+	// Debounce bursts of agent heartbeats so browsers receive crisp <= 0.5 Hz compressed snapshots
 	var pending bool
-	ticker := time.NewTicker(1200 * time.Millisecond)
+	ticker := time.NewTicker(2000 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
@@ -87,36 +88,40 @@ func (h *WSHub) broadcastAll() {
 	}
 	h.mu.RUnlock()
 
-	var authBytes, pubBytes []byte
+	var authPM, pubPM *websocket.PreparedMessage
 	if hasAuth {
 		if data, err := h.store.BuildBootstrap(true); err == nil {
-			authBytes, _ = json.Marshal(struct {
+			if raw, err := json.Marshal(struct {
 				Type string            `json:"type"`
 				Data BootstrapResponse `json:"data"`
-			}{Type: "bootstrap", Data: data})
+			}{Type: "bootstrap", Data: data}); err == nil {
+				authPM, _ = websocket.NewPreparedMessage(websocket.TextMessage, raw)
+			}
 		}
 	}
 	if hasPublic {
 		if data, err := h.store.BuildBootstrap(false); err == nil {
-			pubBytes, _ = json.Marshal(struct {
+			if raw, err := json.Marshal(struct {
 				Type string            `json:"type"`
 				Data BootstrapResponse `json:"data"`
-			}{Type: "bootstrap", Data: data})
+			}{Type: "bootstrap", Data: data}); err == nil {
+				pubPM, _ = websocket.NewPreparedMessage(websocket.TextMessage, raw)
+			}
 		}
 	}
 
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for c := range h.clients {
-		msg := pubBytes
+		pm := pubPM
 		if c.authenticated {
-			msg = authBytes
+			pm = authPM
 		}
-		if len(msg) == 0 {
+		if pm == nil {
 			continue
 		}
 		select {
-		case c.send <- msg:
+		case c.send <- pm:
 		default:
 			// Drop frame for slow client instead of blocking hub
 		}
@@ -144,7 +149,7 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	client := &wsClient{
 		conn:          conn,
 		authenticated: authenticated,
-		send:          make(chan []byte, 8),
+		send:          make(chan *websocket.PreparedMessage, 8),
 	}
 
 	h.mu.Lock()
@@ -157,7 +162,9 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 			Type string            `json:"type"`
 			Data BootstrapResponse `json:"data"`
 		}{Type: "bootstrap", Data: data}); err == nil {
-			client.send <- msg
+			if pm, err := websocket.NewPreparedMessage(websocket.TextMessage, msg); err == nil {
+				client.send <- pm
+			}
 		}
 	}
 
@@ -170,13 +177,13 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		}()
 		for {
 			select {
-			case msg, ok := <-client.send:
+			case pm, ok := <-client.send:
 				_ = conn.SetWriteDeadline(time.Now().Add(8 * time.Second))
 				if !ok {
 					_ = conn.WriteMessage(websocket.CloseMessage, []byte{})
 					return
 				}
-				if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+				if err := conn.WritePreparedMessage(pm); err != nil {
 					return
 				}
 			case <-pingTicker.C:

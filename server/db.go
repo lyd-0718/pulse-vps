@@ -74,7 +74,13 @@ func (s *Store) migrate() error {
 			('alert_traffic_pct', '85'),
 			('alert_expire_days', '7'),
 			('alert_notify_offline', '1'),
-			('alert_notify_edge', '1')`,
+			('alert_notify_edge', '1'),
+			('default_member_role', 'member_basic'),
+			('lark_auto_provision', '1'),
+			('sub_sync_dirty', '0'),
+			('sub_sync_hash', ''),
+			('sub_sync_last_at', '0'),
+			('sub_sync_last_err', '')`,
 		`CREATE TABLE IF NOT EXISTS nodes (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -174,6 +180,40 @@ func (s *Store) migrate() error {
 			last_notified_at INTEGER NOT NULL DEFAULT 0,
 			last_value TEXT DEFAULT ''
 		)`,
+		`CREATE TABLE IF NOT EXISTS members (
+			id TEXT PRIMARY KEY,
+			kind TEXT NOT NULL DEFAULT 'human',
+			lark_open_id TEXT UNIQUE,
+			lark_union_id TEXT DEFAULT '',
+			lark_tenant_key TEXT DEFAULT '',
+			name TEXT NOT NULL,
+			email TEXT DEFAULT NULL COLLATE NOCASE UNIQUE,
+			avatar_url TEXT DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'active',
+			role_id TEXT NOT NULL DEFAULT 'member_basic',
+			sub_token TEXT NOT NULL UNIQUE,
+			sub_token_rotated_at INTEGER NOT NULL DEFAULT 0,
+			session_version INTEGER NOT NULL DEFAULT 1,
+			proxy_user TEXT UNIQUE,
+			proxy_pass_std TEXT DEFAULT '',
+			proxy_pass_res TEXT DEFAULT '',
+			legacy_profile_id TEXT DEFAULT '',
+			last_login_at INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			notes TEXT DEFAULT ''
+		)`,
+		`CREATE TABLE IF NOT EXISTS member_audit_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			actor_type TEXT NOT NULL,
+			actor_id TEXT NOT NULL,
+			action TEXT NOT NULL,
+			target_member_id TEXT DEFAULT '',
+			detail_json TEXT DEFAULT '{}',
+			ip TEXT DEFAULT '',
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_audit_created ON member_audit_logs(created_at DESC)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -452,11 +492,17 @@ func mapNodeRow(r nodeRow, serverTime int64, maskPrivate bool) NodeDto {
 	ipv6 := r.ipv6
 	notes := r.notes
 	renewURL := r.renewURL
+	price := r.price
+	purchaseDate := r.purchaseDate
+	expireDate := r.expireDate
 	if maskPrivate {
 		ip = maskIP(ip)
 		ipv6 = maskIP(ipv6)
 		notes = ""
 		renewURL = ""
+		price = 0
+		purchaseDate = ""
+		expireDate = ""
 	}
 	rxSpeed := 0.0
 	txSpeed := 0.0
@@ -512,11 +558,11 @@ func mapNodeRow(r nodeRow, serverTime int64, maskPrivate bool) NodeDto {
 		TrafficRxCycle:  r.trafficRxCycle,
 		TrafficTxCycle:  r.trafficTxCycle,
 		TrafficUsedByte: computeTrafficUsed(r.trafficRxCycle, r.trafficTxCycle, r.trafficMode),
-		Price:           r.price,
+		Price:           price,
 		Currency:        r.currency,
 		BillingCycle:    r.billingCycle,
-		PurchaseDate:    r.purchaseDate,
-		ExpireDate:      r.expireDate,
+		PurchaseDate:    purchaseDate,
+		ExpireDate:      expireDate,
 		AutoRenew:       r.autoRenew == 1,
 		RenewURL:        renewURL,
 		Notes:           notes,
@@ -1134,10 +1180,14 @@ func (s *Store) PruneOldHistory() error {
 	now := time.Now().UnixMilli()
 	metricsCutoff := now - 30*24*3600_000
 	edgeCutoff := now - 14*24*3600_000
+	auditCutoff := now - 180*24*3600_000
 	if _, err := s.db.Exec("DELETE FROM metrics_history WHERE ts < ?", metricsCutoff); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec("DELETE FROM edge_probe_history WHERE ts < ?", edgeCutoff); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM member_audit_logs WHERE created_at < ?", auditCutoff); err != nil {
 		return err
 	}
 	s.pruneInsights(now)

@@ -256,3 +256,124 @@ export interface AgentReportPayload {
   containers?: ContainerInfo[];
   probes?: NodeProbeResult[];
 }
+
+export type MemberKind = "human" | "device";
+export type MemberStatus = "active" | "disabled";
+
+export interface MemberDto {
+  id: string;
+  kind: MemberKind;
+  larkOpenId?: string;
+  larkBound: boolean;
+  name: string;
+  email?: string;
+  avatarUrl?: string;
+  status: MemberStatus;
+  roleId: string;
+  subToken?: string;
+  subTokenHint: string;
+  subTokenRotatedAt: number;
+  legacyProfileId?: string;
+  lastLoginAt: number;
+  createdAt: number;
+  updatedAt: number;
+  notes?: string;
+}
+
+export interface MemberUpsertPayload {
+  kind?: MemberKind;
+  name?: string;
+  email?: string;
+  roleId?: string;
+  status?: MemberStatus;
+  notes?: string;
+}
+
+export interface MemberAuditDto {
+  id: number;
+  actorType: string;
+  actorId: string;
+  action: string;
+  targetMemberId?: string;
+  detailJson?: string;
+  ip?: string;
+  createdAt: number;
+}
+
+export interface SubRoleDto {
+  id: string;
+  name: string;
+  description: string;
+  mode: string;
+  hasRestricted: boolean;
+  memberCount: number;
+}
+
+export interface SubHitDto {
+  ua: string;
+  ip: string;
+  fmt: string;
+  at: number;
+  first: number;
+  country?: string;
+  city?: string;
+}
+
+export interface SubSyncStatusDto {
+  configured: boolean;
+  workerUrl?: string;
+  workerManaged: boolean;
+  dirty: boolean;
+  hash?: string;
+  lastSyncedAt: number;
+  lastError?: string;
+  larkEnabled: boolean;
+  autoProvision: boolean;
+  defaultRoleId: string;
+  allowedDomains?: string;
+}
+
+export interface LegacyProfileDto {
+  id: string;
+  name: string;
+  token: string;
+  enabled: boolean;
+  roleId?: string;
+  mode?: string;
+  note?: string;
+  hasCustomPols: boolean;
+  alreadyImported: boolean;
+}
+
+export interface LegacyImportItem {
+  legacyId: string;
+  name: string;
+  kind: MemberKind;
+  email: string;
+  roleId: string;
+  status: MemberStatus;
+  notes: string;
+}
+
+export interface MeResponse {
+  authenticated: boolean;
+  larkEnabled: boolean;
+  subWorkerUrl?: string;
+  member?: MemberDto;
+  role?: SubRoleDto;
+  syncNotice?: boolean;
+  siteTitle: string;
+}
+
+export interface MembersListResponse {
+  members: MemberDto[];
+  roles: SubRoleDto[];
+  sync: SubSyncStatusDto;
+}
+
+export interface EmbedSessionResponse {
+  url: string;
+  directUrl: string;
+  expiresAt: number;
+  configured: boolean;
+}
