@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -250,12 +251,15 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 		}
 	}
 
-	// Merge live legacy entries into local sidecar so toggling keepLegacy off->on is lossless.
+	// Merge live legacy entries into local sidecar ONLY when values actually changed,
+	// so idempotent checks never touch disk unnecessarily.
 	sidecar := loadLegacySidecar(legacyCachePath)
 	sidecarDirty := false
 	for k, v := range liveLegacy {
-		sidecar[k] = v
-		sidecarDirty = true
+		if !reflect.DeepEqual(sidecar[k], v) {
+			sidecar[k] = v
+			sidecarDirty = true
+		}
 	}
 	if sidecarDirty {
 		saveLegacySidecar(legacyCachePath, sidecar)
@@ -523,7 +527,18 @@ func (a *ProxySyncApplier) ApplyAndReload(ctx context.Context, resp AgentProxyUs
 		return counts, false, fmt.Errorf("read %s failed: %w", cfgPath, err)
 	}
 
-	legacyCachePath := cfgPath + ".prism-legacy.json"
+	// Store sidecar with a .bak suffix (NEVER .json!) so sing-box directory mode (-C /etc/sing-box)
+	// never tries to parse it as a sing-box configuration file. Migrate any legacy .prism-legacy.json.
+	legacyCachePath := cfgPath + ".prism.legacy.bak"
+	oldSidecarPath := cfgPath + ".prism-legacy.json"
+	if _, err := os.Stat(oldSidecarPath); err == nil {
+		if _, err2 := os.Stat(legacyCachePath); os.IsNotExist(err2) {
+			_ = os.Rename(oldSidecarPath, legacyCachePath)
+			_ = os.Chmod(legacyCachePath, 0o600)
+		} else {
+			_ = os.Remove(oldSidecarPath)
+		}
+	}
 	patched, counts, err := ApplyProxyUsersToJSON(existingRaw, resp, legacyCachePath)
 	if err != nil {
 		return counts, false, err
@@ -567,9 +582,12 @@ func (a *ProxySyncApplier) ApplyAndReload(ctx context.Context, resp AgentProxyUs
 		return fmt.Errorf("%w (rolled back to previous config)", cause)
 	}
 
-	// Step 4: Reload or restart, then verify liveness.
-	if out, err := a.run(ctx, 15*time.Second, "systemctl", "reload-or-restart", resp.ServiceName); err != nil {
-		return counts, false, rollback(fmt.Errorf("systemctl reload-or-restart failed: %v (%s)", err, trimErrOutput(out)))
+	// Step 4: Clean restart (NOT SIGHUP reload!) so:
+	//   1. Any -C directory config errors fail startup loudly instead of silently keeping stale memory;
+	//   2. Revoked users' pooled AnyTLS TCP sessions are terminated immediately;
+	//   3. Active clients receive TCP FIN/RST and reconnect in <200ms without dangling zombie pools.
+	if out, err := a.run(ctx, 15*time.Second, "systemctl", "restart", resp.ServiceName); err != nil {
+		return counts, false, rollback(fmt.Errorf("systemctl restart failed: %v (%s)", err, trimErrOutput(out)))
 	}
 
 	waitDur := a.LivenessWait

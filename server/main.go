@@ -879,6 +879,31 @@ func main() {
 
 	subSync.Start(ctx)
 
+	// Background loop 0: Periodic role -> residential credential reconciler (every 5m).
+	// If an admin edits a role's restricted nodes in cf-sub-worker (/rules), Prism automatically
+	// mints or revokes proxy_pass_res across members, Worker, and VPS nodes within 5 minutes.
+	if subSync.Enabled() {
+		go func() {
+			ticker := time.NewTicker(5 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ticker.C:
+					rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+					changed, err := proxySync.EnsureAllMembersProxyCreds(rctx)
+					cancel()
+					if err == nil && changed > 0 {
+						log.Printf("proxysync role reconcile updated %d member(s); triggering Worker + VPS sync", changed)
+						proxySync.MarkChanged(true)
+						subSync.TriggerAsync()
+					}
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+	}
+
 	// Background loop 1: Edge HTTP prober (every 2 min)
 	go func() {
 		time.Sleep(3 * time.Second)

@@ -24,6 +24,14 @@ var (
 	reManagedUser     = regexp.MustCompile(`^u_[a-f0-9]{8}$`)
 )
 
+type cachedNodeHash struct {
+	version    uint64
+	configJSON string
+	keepLegacy bool
+	hash       string
+	cachedAt   time.Time
+}
+
 // ProxySyncCoordinator computes per-node AnyTLS user snapshots, enforces least-privilege
 // credential scoping, and manages debounce + rolling stagger windows (bypassed immediately
 // on urgent revocations such as offboarding, member deletion, token rotation, or role downgrade).
@@ -35,10 +43,12 @@ type ProxySyncCoordinator struct {
 	roleRestrictedFn func(ctx context.Context, roleID string) (bool, bool) // optional test override
 
 	mu                sync.Mutex
+	snapVersion       uint64
 	normalChangeAt    time.Time
 	urgentSeq         uint64
 	lastPublishedHash map[string]string
 	nodeUrgentSeq     map[string]uint64
+	hashCache         map[string]cachedNodeHash
 }
 
 func NewProxySyncCoordinator(store *Store, subSync *SubSyncClient) *ProxySyncCoordinator {
@@ -49,6 +59,7 @@ func NewProxySyncCoordinator(store *Store, subSync *SubSyncClient) *ProxySyncCoo
 		nowFn:             time.Now,
 		lastPublishedHash: make(map[string]string),
 		nodeUrgentSeq:     make(map[string]uint64),
+		hashCache:         make(map[string]cachedNodeHash),
 	}
 }
 
@@ -67,6 +78,7 @@ func (c *ProxySyncCoordinator) MarkChanged(urgent bool) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.snapVersion++
 	if urgent {
 		c.urgentSeq++
 		c.normalChangeAt = time.Time{}
@@ -482,12 +494,38 @@ func (c *ProxySyncCoordinator) EffectiveHashForNode(node *nodeRow) (string, int)
 	if cfg == nil || !cfg.Enabled {
 		return "", 0
 	}
-	snap, err := c.BuildNodeProxyUsers(node)
-	if err != nil || snap == nil {
-		return "", 0
-	}
 
 	now := c.now()
+	keepLegacy := c.KeepLegacy()
+	c.mu.Lock()
+	curVer := c.snapVersion
+	cached, ok := c.hashCache[node.id]
+	c.mu.Unlock()
+
+	var desiredHash string
+	if ok && cached.version == curVer && cached.configJSON == node.proxySyncConfigJSON &&
+		cached.keepLegacy == keepLegacy && now.Sub(cached.cachedAt) < 30*time.Second {
+		desiredHash = cached.hash
+	} else {
+		snap, err := c.BuildNodeProxyUsers(node)
+		if err != nil || snap == nil {
+			return "", 0
+		}
+		desiredHash = snap.Hash
+		c.mu.Lock()
+		if c.hashCache == nil {
+			c.hashCache = make(map[string]cachedNodeHash)
+		}
+		c.hashCache[node.id] = cachedNodeHash{
+			version:    curVer,
+			configJSON: node.proxySyncConfigJSON,
+			keepLegacy: keepLegacy,
+			hash:       desiredHash,
+			cachedAt:   now,
+		}
+		c.mu.Unlock()
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -500,22 +538,22 @@ func (c *ProxySyncCoordinator) EffectiveHashForNode(node *nodeRow) (string, int)
 		}
 	}
 
-	if snap.Hash == prevHash {
+	if desiredHash == prevHash {
 		c.nodeUrgentSeq[node.id] = c.urgentSeq
-		return snap.Hash, 0
+		return desiredHash, 0
 	}
 
 	// Urgent revocation bypasses both debounce and stagger completely.
 	if c.urgentSeq > c.nodeUrgentSeq[node.id] || c.normalChangeAt.IsZero() {
-		c.lastPublishedHash[node.id] = snap.Hash
+		c.lastPublishedHash[node.id] = desiredHash
 		c.nodeUrgentSeq[node.id] = c.urgentSeq
-		return snap.Hash, 0
+		return desiredHash, 0
 	}
 
 	readyAt := c.normalChangeAt.Add(c.debounceDelay).Add(time.Duration(clampInt(cfg.StaggerSec, 0, 120)) * time.Second)
 	if !now.Before(readyAt) {
-		c.lastPublishedHash[node.id] = snap.Hash
-		return snap.Hash, 0
+		c.lastPublishedHash[node.id] = desiredHash
+		return desiredHash, 0
 	}
 
 	rem := int(readyAt.Sub(now).Seconds()) + 1

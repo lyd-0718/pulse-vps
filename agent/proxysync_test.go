@@ -106,7 +106,7 @@ func extractUsersAndRoutes(t *testing.T, raw []byte) (map[string]string, [][]str
 
 func TestApplyProxyUsers_DmitDualRulesAndLegacyRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	sidecar := filepath.Join(dir, "anytls.json.prism-legacy.json")
+	sidecar := filepath.Join(dir, "anytls.json.prism.legacy.bak")
 
 	resp := AgentProxyUsersResponse{
 		InboundTag:       "anytls-443",
@@ -378,8 +378,8 @@ func TestApplyAndReload_CheckFailRollbackAndIdempotency(t *testing.T) {
 	if string(afterRollback) != string(orig) {
 		t.Fatal("config was NOT rolled back to original bytes after failed liveness check")
 	}
-	if len(cmds) != 4 || !strings.Contains(cmds[3], "systemctl restart sing-box@anytls") {
-		t.Fatalf("expected check -> reload-or-restart -> is-active -> restart rollback, got %v", cmds)
+	if len(cmds) != 4 || !strings.Contains(cmds[1], "systemctl restart sing-box@anytls") || !strings.Contains(cmds[3], "systemctl restart sing-box@anytls") {
+		t.Fatalf("expected check -> restart -> is-active -> restart rollback, got %v", cmds)
 	}
 
 	// Case 3: Full success -> applies config, preserves 0640 mode, and second call is a byte-for-byte no-op!
@@ -404,6 +404,11 @@ func TestApplyAndReload_CheckFailRollbackAndIdempotency(t *testing.T) {
 	}
 	if _, err := os.Stat(cfgPath + ".prism.orig.bak"); err != nil {
 		t.Fatalf("expected .prism.orig.bak to exist: %v", err)
+	}
+	// Ensure NO stray *.json sidecar files were created next to cfgPath (breaks sing-box -C <dir>!)
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(matches) != 1 || matches[0] != cfgPath {
+		t.Fatalf("expected ONLY %s to match *.json in config dir, got %v", cfgPath, matches)
 	}
 
 	// Second call with identical desired users -> idempotent no-op (ZERO commands run!)

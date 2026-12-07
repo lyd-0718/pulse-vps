@@ -758,7 +758,8 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		)
 		if err != nil {
 			_ = tx.Rollback()
-			if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			errLow := strings.ToLower(err.Error())
+			if strings.Contains(errLow, "unique") && strings.Contains(errLow, "email") {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": "该邮箱已存在"})
 				return
 			}
@@ -1125,6 +1126,12 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			AllowEmpty bool `json:"allowEmpty"`
 		}
 		_ = readJSON(r, &body)
+		// Reconcile per-user residential creds against latest Worker role definitions before pushing.
+		if srv.proxySync != nil {
+			if changed, recErr := srv.proxySync.EnsureAllMembersProxyCreds(r.Context()); recErr == nil && changed > 0 {
+				srv.proxySync.MarkChanged(true)
+			}
+		}
 		hash, count, err := srv.subSync.SyncNow(r.Context(), nil, body.AllowEmpty)
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]any{
