@@ -75,6 +75,10 @@ func main() {
 	log.Printf("pulse-vps-agent %s started (iface=%s, interval=%s, probeInterval=%s)",
 		AgentVersion, collector.SelectedIface(), interval.String(), probeInterval.String())
 	httpClient := &http.Client{Timeout: 8 * time.Second}
+	proxySync := NewProxySyncWorker(*serverURL, *token, httpClient)
+	if !*once {
+		proxySync.Start(ctx)
+	}
 
 	// Brief warmup so CPU usage and network throughput rates have a valid delta on first report.
 	select {
@@ -170,11 +174,15 @@ func main() {
 			probes = getProbes()
 		}
 		payload := collector.Collect(ctx, probes)
+		payload.ProxySyncStatus = proxySync.StatusSnapshot()
 		resp, err := sendReport(ctx, httpClient, *serverURL, *token, payload)
 		if err != nil {
 			return err
 		}
 		setTargets(resp.ProbeTargets)
+		if !*once && resp.ProxySyncHash != "" {
+			proxySync.NotifyHash(resp.ProxySyncHash)
+		}
 		if time.Since(lastSummaryLog) >= 60*time.Second || *once {
 			lastSummaryLog = time.Now()
 			log.Printf("reported ok (cpu=%.1f%%, mem=%.0fMB/%.0fMB, rx=%.1fKB/s, tx=%.1fKB/s, containers=%d, probes=%d)",

@@ -81,8 +81,10 @@ type NodeDto struct {
 	ExpireDate      string            `json:"expireDate"`
 	AutoRenew       bool              `json:"autoRenew"`
 	RenewURL        string            `json:"renewUrl,omitempty"`
-	Notes           string            `json:"notes"`
-	TrafficForecast *TrafficForecast  `json:"trafficForecast,omitempty"`
+	Notes           string              `json:"notes"`
+	TrafficForecast *TrafficForecast    `json:"trafficForecast,omitempty"`
+	ProxySyncConfig *ProxySyncConfigDto `json:"proxySyncConfig,omitempty"`
+	ProxySyncStatus *ProxySyncStatusDto `json:"proxySyncStatus,omitempty"`
 }
 
 type NodeUpsertPayload struct {
@@ -218,8 +220,9 @@ type AgentReportPayload struct {
 	NetTxTotal   int64             `json:"netTxTotal"`
 	TCPConns     int               `json:"tcpConns"`
 	ProcCount    int               `json:"procCount"`
-	Containers   []ContainerInfo   `json:"containers"`
-	Probes       []NodeProbeResult `json:"probes"`
+	Containers      []ContainerInfo     `json:"containers"`
+	Probes          []NodeProbeResult   `json:"probes"`
+	ProxySyncStatus *ProxySyncStatusDto `json:"proxySyncStatus,omitempty"`
 }
 
 type MemberDto struct {
@@ -235,6 +238,9 @@ type MemberDto struct {
 	SubToken          string `json:"subToken,omitempty"`
 	SubTokenHint      string `json:"subTokenHint"`
 	SubTokenRotatedAt int64  `json:"subTokenRotatedAt"`
+	ProxyUser         string `json:"proxyUser,omitempty"`
+	HasProxyPassStd   bool   `json:"hasProxyPassStd"`
+	HasProxyPassRes   bool   `json:"hasProxyPassRes"`
 	LegacyProfileID   string `json:"legacyProfileId,omitempty"`
 	LastLoginAt       int64  `json:"lastLoginAt"`
 	CreatedAt         int64  `json:"createdAt"`
@@ -338,4 +344,89 @@ type EmbedSessionResponse struct {
 	DirectURL  string `json:"directUrl"`
 	ExpiresAt  int64  `json:"expiresAt"`
 	Configured bool   `json:"configured"`
+}
+
+type ProxySyncConfigDto struct {
+	Enabled          bool     `json:"enabled"`
+	ServiceName      string   `json:"serviceName"`
+	SingBoxBin       string   `json:"singBoxBin"`
+	ConfigPath       string   `json:"configPath"`
+	InboundTag       string   `json:"inboundTag"`
+	ManageRes        bool     `json:"manageRes"`
+	ResOutboundTag   string   `json:"resOutboundTag,omitempty"`
+	ResSniffAuthRule bool     `json:"resSniffAuthRule,omitempty"`
+	LegacyStdUsers   []string `json:"legacyStdUsers,omitempty"`
+	LegacyResUsers   []string `json:"legacyResUsers,omitempty"`
+	StaggerSec       int      `json:"staggerSec,omitempty"`
+}
+
+type ProxySyncStatusDto struct {
+	State         string `json:"state"` // idle | ok | error
+	AppliedHash   string `json:"appliedHash,omitempty"`
+	AppliedAt     int64  `json:"appliedAt,omitempty"`
+	StdCount      int    `json:"stdCount,omitempty"`
+	ResCount      int    `json:"resCount,omitempty"`
+	StaticCount   int    `json:"staticCount,omitempty"`
+	KeepLegacy    bool   `json:"keepLegacy"`
+	LastError     string `json:"lastError,omitempty"`
+	LastAttemptAt int64  `json:"lastAttemptAt,omitempty"`
+}
+
+type ProxyUserEntry struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+type AgentProxyUsersResponse struct {
+	Hash             string           `json:"hash"`
+	ServiceName      string           `json:"serviceName"`
+	SingBoxBin       string           `json:"singBoxBin"`
+	ConfigPath       string           `json:"configPath"`
+	InboundTag       string           `json:"inboundTag"`
+	ManageRes        bool             `json:"manageRes"`
+	ResOutboundTag   string           `json:"resOutboundTag,omitempty"`
+	ResSniffAuthRule bool             `json:"resSniffAuthRule,omitempty"`
+	KeepLegacy       bool             `json:"keepLegacy"`
+	LegacyStdUsers   []string         `json:"legacyStdUsers,omitempty"`
+	LegacyResUsers   []string         `json:"legacyResUsers,omitempty"`
+	StdUsers         []ProxyUserEntry `json:"stdUsers"`
+	ResUsers         []ProxyUserEntry `json:"resUsers"`
+}
+
+type ProxyNodeOverviewDto struct {
+	NodeID          string              `json:"nodeId"`
+	Name            string              `json:"name"`
+	Flag            string              `json:"flag"`
+	Region          string              `json:"region"`
+	Online          bool                `json:"online"`
+	AgentVersion    string              `json:"agentVersion,omitempty"`
+	Config          *ProxySyncConfigDto `json:"config,omitempty"`
+	Status          *ProxySyncStatusDto `json:"status,omitempty"`
+	DesiredHash     string              `json:"desiredHash,omitempty"`
+	InSync          bool                `json:"inSync"`
+	PendingDelaySec int                 `json:"pendingDelaySec,omitempty"`
+}
+
+type MemberRefreshStatusDto struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	RoleID    string `json:"roleId"`
+	LastHitAt int64  `json:"lastHitAt"`
+	LastHitUA string `json:"lastHitUa,omitempty"`
+	Refreshed bool   `json:"refreshed"`
+	HasCreds  bool   `json:"hasCreds"`
+}
+
+type ProxySyncOverviewDto struct {
+	KeepLegacy         bool                     `json:"keepLegacy"`
+	Phase2EnabledAt    int64                    `json:"phase2EnabledAt"`
+	ActiveMembers      int                      `json:"activeMembers"`
+	ProvisionedMembers int                      `json:"provisionedMembers"`
+	RestrictedMembers  int                      `json:"restrictedMembers"`
+	ConfiguredNodes    int                      `json:"configuredNodes"`
+	SyncedNodes        int                      `json:"syncedNodes"`
+	Nodes              []ProxyNodeOverviewDto   `json:"nodes"`
+	StaleMembers       []MemberRefreshStatusDto `json:"staleMembers"`
+	HitsCheckError     string                   `json:"hitsCheckError,omitempty"`
 }

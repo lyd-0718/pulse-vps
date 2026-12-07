@@ -49,12 +49,13 @@ func newTestServerWithMocks(t *testing.T, larkSrv, workerSrv *httptest.Server) (
 	}
 
 	srv := &Server{
-		store:   store,
-		auth:    auth,
-		hub:     hub,
-		alerts:  alerts,
-		lark:    larkCfg,
-		subSync: subSync,
+		store:     store,
+		auth:      auth,
+		hub:       hub,
+		alerts:    alerts,
+		lark:      larkCfg,
+		subSync:   subSync,
+		proxySync: NewProxySyncCoordinator(store, subSync),
 		webFS: fstest.MapFS{
 			"index.html": &fstest.MapFile{Data: []byte("<html><body>prism</body></html>")},
 		},

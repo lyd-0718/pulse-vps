@@ -61,12 +61,47 @@ type AgentReportPayload struct {
 	NetTxTotal uint64            `json:"netTxTotal"`
 	TCPConns   int               `json:"tcpConns"`
 	ProcCount  int               `json:"procCount"`
-	Containers []ContainerInfo   `json:"containers"`
-	Probes     []NodeProbeResult `json:"probes"`
+	Containers      []ContainerInfo   `json:"containers"`
+	Probes          []NodeProbeResult `json:"probes"`
+	ProxySyncStatus *ProxySyncStatus  `json:"proxySyncStatus,omitempty"`
 }
 
 type AgentResponse struct {
-	OK           bool          `json:"ok"`
-	IntervalSec  int           `json:"intervalSec"`
-	ProbeTargets []ProbeTarget `json:"probeTargets"`
+	OK            bool          `json:"ok"`
+	IntervalSec   int           `json:"intervalSec"`
+	ProbeTargets  []ProbeTarget `json:"probeTargets"`
+	ProxySyncHash string        `json:"proxySyncHash,omitempty"`
+}
+
+type ProxySyncStatus struct {
+	State         string `json:"state"` // idle | ok | error
+	AppliedHash   string `json:"appliedHash,omitempty"`
+	AppliedAt     int64  `json:"appliedAt,omitempty"`
+	StdCount      int    `json:"stdCount,omitempty"`
+	ResCount      int    `json:"resCount,omitempty"`
+	StaticCount   int    `json:"staticCount,omitempty"`
+	KeepLegacy    bool   `json:"keepLegacy"`
+	LastError     string `json:"lastError,omitempty"`
+	LastAttemptAt int64  `json:"lastAttemptAt,omitempty"`
+}
+
+type ProxyUserEntry struct {
+	Name     string `json:"name"`
+	Password string `json:"password"`
+}
+
+type AgentProxyUsersResponse struct {
+	Hash             string           `json:"hash"`
+	ServiceName      string           `json:"serviceName"`
+	SingBoxBin       string           `json:"singBoxBin"`
+	ConfigPath       string           `json:"configPath"`
+	InboundTag       string           `json:"inboundTag"`
+	ManageRes        bool             `json:"manageRes"`
+	ResOutboundTag   string           `json:"resOutboundTag,omitempty"`
+	ResSniffAuthRule bool             `json:"resSniffAuthRule,omitempty"`
+	KeepLegacy       bool             `json:"keepLegacy"`
+	LegacyStdUsers   []string         `json:"legacyStdUsers,omitempty"`
+	LegacyResUsers   []string         `json:"legacyResUsers,omitempty"`
+	StdUsers         []ProxyUserEntry `json:"stdUsers"`
+	ResUsers         []ProxyUserEntry `json:"resUsers"`
 }

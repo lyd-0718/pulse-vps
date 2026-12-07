@@ -13,6 +13,8 @@ import type {
   NodeDto,
   NodeUpsertPayload,
   ProbeTargetDto,
+  ProxySyncConfigDto,
+  ProxySyncOverviewDto,
   SettingsDto,
   SubHitDto,
   SubRoleDto,
@@ -242,6 +244,30 @@ export function importLegacyMembers(
 
 export function createSubEmbedSession(): Promise<EmbedSessionResponse> {
   return request("/api/sub/embed-session", { method: "POST", body: JSON.stringify({}) });
+}
+
+/* ---------- Phase 2 Per-User AnyTLS Proxy Sync APIs ---------- */
+
+export function fetchProxySyncStatus(): Promise<ProxySyncOverviewDto> {
+  return request("/api/proxy-sync/status");
+}
+
+export function updateProxySyncSettings(payload: {
+  keepLegacy?: boolean;
+  backfill?: boolean;
+  resetPhase2Timestamp?: boolean;
+}): Promise<{ ok: boolean; changedCreds: number; overview: ProxySyncOverviewDto }> {
+  return request("/api/proxy-sync/settings", { method: "PUT", body: JSON.stringify(payload) });
+}
+
+export function updateNodeProxySync(
+  nodeId: string,
+  config: ProxySyncConfigDto,
+): Promise<{ ok: boolean; node?: NodeDto }> {
+  return request(`/api/nodes/${encodeURIComponent(nodeId)}/proxy-sync`, {
+    method: "PUT",
+    body: JSON.stringify(config),
+  });
 }
 
 /* ---------- Employee Self-Service Cookie APIs (/me) ---------- */

@@ -80,7 +80,9 @@ func (s *Store) migrate() error {
 			('sub_sync_dirty', '0'),
 			('sub_sync_hash', ''),
 			('sub_sync_last_at', '0'),
-			('sub_sync_last_err', '')`,
+			('sub_sync_last_err', ''),
+			('proxy_legacy_grace_enabled', '1'),
+			('proxy_phase2_enabled_at', '0')`,
 		`CREATE TABLE IF NOT EXISTS nodes (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -230,6 +232,8 @@ func (s *Store) migrate() error {
 		"ALTER TABLE nodes ADD COLUMN last_boot_id TEXT DEFAULT ''",
 		"ALTER TABLE nodes ADD COLUMN last_run_id TEXT DEFAULT ''",
 		"ALTER TABLE nodes ADD COLUMN last_seq INTEGER DEFAULT 0",
+		"ALTER TABLE nodes ADD COLUMN proxy_sync_config_json TEXT DEFAULT ''",
+		"ALTER TABLE nodes ADD COLUMN proxy_sync_status_json TEXT DEFAULT ''",
 		"ALTER TABLE metrics_history ADD COLUMN probes_json TEXT DEFAULT '{}'",
 	}
 	for _, q := range alterCols {
@@ -428,6 +432,7 @@ type nodeRow struct {
 	lastHistoryAt, createdAt                                         int64
 	lastBootID, lastRunID                                            string
 	lastSeq                                                          int64
+	proxySyncConfigJSON, proxySyncStatusJSON                         string
 }
 
 const nodeSelectCols = `
@@ -449,7 +454,8 @@ const nodeSelectCols = `
 	COALESCE(price,0), COALESCE(currency,'USD'), COALESCE(billing_cycle,'monthly'),
 	COALESCE(purchase_date,''), COALESCE(expire_date,''), COALESCE(auto_renew,0), COALESCE(renew_url,''), COALESCE(notes,''),
 	COALESCE(last_history_at,0), created_at,
-	COALESCE(last_boot_id,''), COALESCE(last_run_id,''), COALESCE(last_seq,0)`
+	COALESCE(last_boot_id,''), COALESCE(last_run_id,''), COALESCE(last_seq,0),
+	COALESCE(proxy_sync_config_json,''), COALESCE(proxy_sync_status_json,'')`
 
 func scanNodeRow(scanner interface{ Scan(dest ...any) error }) (nodeRow, error) {
 	var r nodeRow
@@ -473,6 +479,7 @@ func scanNodeRow(scanner interface{ Scan(dest ...any) error }) (nodeRow, error) 
 		&r.purchaseDate, &r.expireDate, &r.autoRenew, &r.renewURL, &r.notes,
 		&r.lastHistoryAt, &r.createdAt,
 		&r.lastBootID, &r.lastRunID, &r.lastSeq,
+		&r.proxySyncConfigJSON, &r.proxySyncStatusJSON,
 	)
 	return r, err
 }
@@ -509,6 +516,22 @@ func mapNodeRow(r nodeRow, serverTime int64, maskPrivate bool) NodeDto {
 	if online {
 		rxSpeed = r.netRxSpeed
 		txSpeed = r.netTxSpeed
+	}
+	var proxyCfg *ProxySyncConfigDto
+	var proxyStatus *ProxySyncStatusDto
+	if !maskPrivate {
+		if strings.TrimSpace(r.proxySyncConfigJSON) != "" {
+			var c ProxySyncConfigDto
+			if json.Unmarshal([]byte(r.proxySyncConfigJSON), &c) == nil && c.ConfigPath != "" {
+				proxyCfg = &c
+			}
+		}
+		if strings.TrimSpace(r.proxySyncStatusJSON) != "" {
+			var st ProxySyncStatusDto
+			if json.Unmarshal([]byte(r.proxySyncStatusJSON), &st) == nil && st.State != "" {
+				proxyStatus = &st
+			}
+		}
 	}
 	return NodeDto{
 		ID:              r.id,
@@ -566,6 +589,8 @@ func mapNodeRow(r nodeRow, serverTime int64, maskPrivate bool) NodeDto {
 		AutoRenew:       r.autoRenew == 1,
 		RenewURL:        renewURL,
 		Notes:           notes,
+		ProxySyncConfig: proxyCfg,
+		ProxySyncStatus: proxyStatus,
 	}
 }
 
@@ -1098,6 +1123,13 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 		seq = node.lastSeq
 	}
 
+	proxyStatusJSON := node.proxySyncStatusJSON
+	if payload.ProxySyncStatus != nil {
+		if b, err := json.Marshal(payload.ProxySyncStatus); err == nil {
+			proxyStatusJSON = string(b)
+		}
+	}
+
 	_, err = tx.Exec(
 		`UPDATE nodes SET
 			ip=?, ipv6=?, os=?, arch=?, kernel=?, agent_version=?, net_iface=?, cpu_model=?, cpu_cores=?,
@@ -1109,7 +1141,7 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 			containers_json=?, node_probes_json=?, sparkline_json=?,
 			traffic_cycle_key=?, traffic_rx_cycle=?, traffic_tx_cycle=?,
 			last_raw_rx=?, last_raw_tx=?, last_history_at=?,
-			last_boot_id=?, last_run_id=?, last_seq=?
+			last_boot_id=?, last_run_id=?, last_seq=?, proxy_sync_status_json=?
 		WHERE id = ?`,
 		clientIP, ipv6, osName, arch, kernel, agentVer, netIface, cpuModel, cpuCores,
 		memTotal, swapTotal, diskTotal,
@@ -1121,7 +1153,7 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 		string(containersJSON), string(probesJSON), string(sparkJSON),
 		cycleKey, rxCycle, txCycle,
 		nextLastRawRx, nextLastRawTx, newLastHistoryAt,
-		bootID, runID, seq,
+		bootID, runID, seq, proxyStatusJSON,
 		node.id,
 	)
 	if err != nil {

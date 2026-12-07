@@ -353,7 +353,13 @@ func (srv *Server) handleLarkCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	member, needsSync, err := srv.store.UpsertMemberFromLark(profile, srv.lark.IsEmailDomainAllowed, clientIP)
+	defaultRole := strings.TrimSpace(srv.store.GetSetting("default_member_role"))
+	if defaultRole == "" {
+		defaultRole = "member_basic"
+	}
+	defaultRoleRestricted, _ := srv.proxySync.RoleHasRestricted(r.Context(), defaultRole, false)
+
+	member, needsSync, needsProxySync, err := srv.store.UpsertMemberFromLark(profile, srv.lark.IsEmailDomainAllowed, defaultRoleRestricted, clientIP)
 	if err != nil {
 		switch {
 		case errors.Is(err, errMemberDisabled):
@@ -367,6 +373,9 @@ func (srv *Server) handleLarkCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if needsProxySync {
+		srv.proxySync.MarkChanged(false)
+	}
 	// Sync Worker AFTER SQLite transaction commits (never hold SQLite writer lock during HTTP).
 	if needsSync && srv.subSync != nil && srv.subSync.Enabled() {
 		_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)

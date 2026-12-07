@@ -470,6 +470,27 @@ func (c *SubSyncClient) FetchMemberHits(ctx context.Context, memberID string) ([
 	return resp.Hits, nil
 }
 
+func (c *SubSyncClient) FetchBatchHits(ctx context.Context, memberIDs []string) (map[string][]SubHitDto, error) {
+	if !c.Enabled() {
+		return map[string][]SubHitDto{}, errors.New("订阅 Worker 未配置")
+	}
+	var resp struct {
+		OK   bool                   `json:"ok"`
+		Hits map[string][]SubHitDto `json:"hits"`
+	}
+	q := "/api/internal/hits"
+	if len(memberIDs) > 0 {
+		q += "?ids=" + url.QueryEscape(strings.Join(memberIDs, ","))
+	}
+	if _, err := c.doRequest(ctx, http.MethodGet, q, nil, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Hits == nil {
+		return map[string][]SubHitDto{}, nil
+	}
+	return resp.Hits, nil
+}
+
 // MintEmbedSSOURL generates a 30-second stateless HMAC-SHA256 SSO ticket compatible with
 // cf-sub-worker's GET /admin/sso?ticket=<expMs>.<nonceHex>.<b64uSig>.
 func (c *SubSyncClient) MintEmbedSSOURL() (EmbedSessionResponse, error) {

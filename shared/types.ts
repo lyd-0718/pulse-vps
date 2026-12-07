@@ -95,6 +95,8 @@ export interface NodeDto {
   notes: string;
   /** Where this cycle's usage is heading; absent in the first hours of a cycle. */
   trafficForecast?: TrafficForecast;
+  proxySyncConfig?: ProxySyncConfigDto;
+  proxySyncStatus?: ProxySyncStatusDto;
 }
 
 export interface TrafficForecast {
@@ -273,6 +275,9 @@ export interface MemberDto {
   subToken?: string;
   subTokenHint: string;
   subTokenRotatedAt: number;
+  proxyUser?: string;
+  hasProxyPassStd?: boolean;
+  hasProxyPassRes?: boolean;
   legacyProfileId?: string;
   lastLoginAt: number;
   createdAt: number;
@@ -376,4 +381,68 @@ export interface EmbedSessionResponse {
   directUrl: string;
   expiresAt: number;
   configured: boolean;
+}
+
+export interface ProxySyncConfigDto {
+  enabled: boolean;
+  serviceName: string;
+  singBoxBin: string;
+  configPath: string;
+  inboundTag: string;
+  manageRes: boolean;
+  resOutboundTag?: string;
+  resSniffAuthRule?: boolean;
+  legacyStdUsers?: string[];
+  legacyResUsers?: string[];
+  staggerSec?: number;
+}
+
+export interface ProxySyncStatusDto {
+  state: "idle" | "ok" | "error";
+  appliedHash?: string;
+  appliedAt?: number;
+  stdCount?: number;
+  resCount?: number;
+  staticCount?: number;
+  keepLegacy: boolean;
+  lastError?: string;
+  lastAttemptAt?: number;
+}
+
+export interface ProxyNodeOverviewDto {
+  nodeId: string;
+  name: string;
+  flag: string;
+  region: string;
+  online: boolean;
+  agentVersion?: string;
+  config?: ProxySyncConfigDto;
+  status?: ProxySyncStatusDto;
+  desiredHash?: string;
+  inSync: boolean;
+  pendingDelaySec?: number;
+}
+
+export interface MemberRefreshStatusDto {
+  id: string;
+  name: string;
+  kind: MemberKind;
+  roleId: string;
+  lastHitAt: number;
+  lastHitUa?: string;
+  refreshed: boolean;
+  hasCreds: boolean;
+}
+
+export interface ProxySyncOverviewDto {
+  keepLegacy: boolean;
+  phase2EnabledAt: number;
+  activeMembers: number;
+  provisionedMembers: number;
+  restrictedMembers: number;
+  configuredNodes: number;
+  syncedNodes: number;
+  nodes: ProxyNodeOverviewDto[];
+  staleMembers: MemberRefreshStatusDto[];
+  hitsCheckError?: string;
 }

@@ -83,6 +83,9 @@ func mapMemberRow(r memberRow, includeToken bool) MemberDto {
 		RoleID:            r.roleID,
 		SubTokenHint:      makeSubTokenHint(r.subToken),
 		SubTokenRotatedAt: r.subTokenRotatedAt,
+		ProxyUser:         r.proxyUser,
+		HasProxyPassStd:   r.proxyPassStd != "",
+		HasProxyPassRes:   r.proxyPassRes != "",
 		LegacyProfileID:   r.legacyProfileID,
 		LastLoginAt:       r.lastLoginAt,
 		CreatedAt:         r.createdAt,
@@ -238,11 +241,11 @@ func (s *Store) ListMemberAuditLogs(memberID string, limit int) ([]MemberAuditDt
 //  2. Otherwise, if email is non-empty AND passes domain allowlist, auto-claim a pre-imported
 //     human non-admin_full row with lark_open_id IS NULL (cannot hijack devices or admin_full)
 //  3. Otherwise, if lark_auto_provision == '1', auto-provision a new member on default_member_role.
-func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowed func(string) bool, ip string) (*memberRow, bool, error) {
+func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowed func(string) bool, defaultRoleRestricted bool, ip string) (*memberRow, bool, bool, error) {
 	now := time.Now().UnixMilli()
 	tx, err := s.db.Begin()
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	defer func() {
 		if tx != nil {
@@ -256,10 +259,10 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 		if existing.status != "active" {
 			_ = insertAuditTx(tx, "member", existing.id, "lark_login_disabled", existing.id, map[string]any{"email": profile.Email}, ip, now)
 			if err := tx.Commit(); err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			tx = nil
-			return nil, false, errMemberDisabled
+			return nil, false, false, errMemberDisabled
 		}
 		nextName := existing.name
 		if profile.Name != "" {
@@ -279,14 +282,14 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 			nextName, nullIfEmpty(nextEmail), profile.AvatarURL, profile.UnionID, profile.TenantKey, now, now, existing.id,
 		)
 		if err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		if needsSync {
 			_, _ = tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('sub_sync_dirty', '1')")
 		}
 		_ = insertAuditTx(tx, "member", existing.id, "lark_login", existing.id, map[string]any{"email": nextEmail}, ip, now)
 		if err := tx.Commit(); err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		tx = nil
 		existing.name = nextName
@@ -294,10 +297,10 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 		existing.avatarURL = profile.AvatarURL
 		existing.lastLoginAt = now
 		existing.updatedAt = now
-		return &existing, needsSync, nil
+		return &existing, needsSync, false, nil
 	}
 	if err != sql.ErrNoRows {
-		return nil, false, err
+		return nil, false, false, err
 	}
 
 	// 2. Safe legacy email claim: ONLY non-empty allowed-domain email, human, non-admin_full, unbound.
@@ -311,10 +314,10 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 			if claimed.status != "active" {
 				_ = insertAuditTx(tx, "member", claimed.id, "lark_login_disabled", claimed.id, map[string]any{"email": profile.Email, "reason": "legacy_disabled"}, ip, now)
 				if err := tx.Commit(); err != nil {
-					return nil, false, err
+					return nil, false, false, err
 				}
 				tx = nil
-				return nil, false, errMemberDisabled
+				return nil, false, false, errMemberDisabled
 			}
 			nextName := claimed.name
 			if profile.Name != "" {
@@ -325,7 +328,7 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 				profile.OpenID, profile.UnionID, profile.TenantKey, nextName, profile.AvatarURL, now, now, claimed.id,
 			)
 			if err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			needsSync := nextName != claimed.name
 			if needsSync {
@@ -333,7 +336,7 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 			}
 			_ = insertAuditTx(tx, "member", claimed.id, "legacy_bind", claimed.id, map[string]any{"email": profile.Email, "legacyProfileId": claimed.legacyProfileID}, ip, now)
 			if err := tx.Commit(); err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			tx = nil
 			claimed.larkOpenID = profile.OpenID
@@ -343,10 +346,10 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 			claimed.avatarURL = profile.AvatarURL
 			claimed.lastLoginAt = now
 			claimed.updatedAt = now
-			return &claimed, needsSync, nil
+			return &claimed, needsSync, false, nil
 		}
 		if claimErr != sql.ErrNoRows {
-			return nil, false, claimErr
+			return nil, false, false, claimErr
 		}
 	}
 
@@ -356,10 +359,10 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 	if autoProv != "1" {
 		_ = insertAuditTx(tx, "system", "lark_oauth", "lark_provision_blocked", "", map[string]any{"email": profile.Email}, ip, now)
 		if err := tx.Commit(); err != nil {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		tx = nil
-		return nil, false, errAutoProvisionDisabled
+		return nil, false, false, errAutoProvisionDisabled
 	}
 
 	var defaultRole string
@@ -378,33 +381,40 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 			// Email belongs to an existing protected account (e.g. admin_full) -> require admin to bind manually.
 			_ = insertAuditTx(tx, "system", "lark_oauth", "lark_email_protected", clashID, map[string]any{"email": emailToStore}, ip, now)
 			if err := tx.Commit(); err != nil {
-				return nil, false, err
+				return nil, false, false, err
 			}
 			tx = nil
-			return nil, false, errAutoProvisionDisabled
+			return nil, false, false, errAutoProvisionDisabled
 		}
 	}
 
 	id := GenerateID("mem")
 	subToken := GenerateRawToken(24)
+	proxyUser := GenerateProxyUser()
+	proxyPassStd := GenerateRawToken(24)
+	proxyPassRes := ""
+	if defaultRoleRestricted {
+		proxyPassRes = GenerateRawToken(24)
+	}
 	_, err = tx.Exec(
 		`INSERT INTO members (
 			id, kind, lark_open_id, lark_union_id, lark_tenant_key,
 			name, email, avatar_url, status, role_id,
 			sub_token, sub_token_rotated_at, session_version,
+			proxy_user, proxy_pass_std, proxy_pass_res,
 			last_login_at, created_at, updated_at, notes
-		) VALUES (?, 'human', ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0, 1, ?, ?, ?, '')`,
+		) VALUES (?, 'human', ?, ?, ?, ?, ?, ?, 'active', ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, '')`,
 		id, profile.OpenID, profile.UnionID, profile.TenantKey,
 		profile.Name, nullIfEmpty(emailToStore), profile.AvatarURL, defaultRole,
-		subToken, now, now, now,
+		subToken, proxyUser, proxyPassStd, proxyPassRes, now, now, now,
 	)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	_, _ = tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('sub_sync_dirty', '1')")
 	_ = insertAuditTx(tx, "member", id, "auto_claim", id, map[string]any{"email": emailToStore, "roleId": defaultRole}, ip, now)
 	if err := tx.Commit(); err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	tx = nil
 	return &memberRow{
@@ -420,10 +430,13 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 		roleID:         defaultRole,
 		subToken:       subToken,
 		sessionVersion: 1,
+		proxyUser:      proxyUser,
+		proxyPassStd:   proxyPassStd,
+		proxyPassRes:   proxyPassRes,
 		lastLoginAt:    now,
 		createdAt:      now,
 		updatedAt:      now,
-	}, true, nil
+	}, true, true, nil
 }
 
 func (srv *Server) expectedPublicOrigin(r *http.Request) string {
@@ -574,12 +587,14 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 
 		now := time.Now().UnixMilli()
 		newToken := GenerateRawToken(24)
-		nextStd := member.proxyPassStd
-		if nextStd != "" {
-			nextStd = GenerateRawToken(24)
+		nextUser := strings.TrimSpace(member.proxyUser)
+		if nextUser == "" {
+			nextUser = GenerateProxyUser()
 		}
-		nextRes := member.proxyPassRes
-		if nextRes != "" {
+		nextStd := GenerateRawToken(24)
+		wantRes, known := srv.proxySync.RoleHasRestricted(r.Context(), member.roleID, false)
+		nextRes := ""
+		if wantRes || (!known && member.proxyPassRes != "") {
 			nextRes = GenerateRawToken(24)
 		}
 
@@ -589,8 +604,8 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		_, err = tx.Exec(
-			`UPDATE members SET sub_token=?, sub_token_rotated_at=?, proxy_pass_std=?, proxy_pass_res=?, updated_at=? WHERE id=?`,
-			newToken, now, nextStd, nextRes, now, member.id,
+			`UPDATE members SET sub_token=?, sub_token_rotated_at=?, proxy_user=?, proxy_pass_std=?, proxy_pass_res=?, updated_at=? WHERE id=?`,
+			newToken, now, nextUser, nextStd, nextRes, now, member.id,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -604,6 +619,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		srv.proxySync.MarkChanged(true)
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
 		}
@@ -718,6 +734,13 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 
 		id := GenerateID("mem")
 		subToken := GenerateRawToken(24)
+		proxyUser := GenerateProxyUser()
+		proxyPassStd := GenerateRawToken(24)
+		wantRes, _ := srv.proxySync.RoleHasRestricted(r.Context(), roleID, false)
+		proxyPassRes := ""
+		if wantRes {
+			proxyPassRes = GenerateRawToken(24)
+		}
 		now := time.Now().UnixMilli()
 
 		tx, err := srv.store.db.Begin()
@@ -728,9 +751,10 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		_, err = tx.Exec(
 			`INSERT INTO members (
 				id, kind, name, email, status, role_id, sub_token, sub_token_rotated_at, session_version,
+				proxy_user, proxy_pass_std, proxy_pass_res,
 				last_login_at, created_at, updated_at, notes
-			) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0, ?, ?, ?)`,
-			id, kind, name, nullIfEmpty(email), status, roleID, subToken, now, now, notes,
+			) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, 0, ?, ?, ?)`,
+			id, kind, name, nullIfEmpty(email), status, roleID, subToken, proxyUser, proxyPassStd, proxyPassRes, now, now, notes,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -748,6 +772,9 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		if status == "active" {
+			srv.proxySync.MarkChanged(false)
+		}
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
 		}
@@ -838,6 +865,29 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			detail["toRole"] = roleID
 		}
 
+		nextProxyUser := strings.TrimSpace(existing.proxyUser)
+		if nextProxyUser == "" {
+			nextProxyUser = GenerateProxyUser()
+		}
+		nextStd := strings.TrimSpace(existing.proxyPassStd)
+		if nextStd == "" {
+			nextStd = GenerateRawToken(24)
+		}
+		nextRes := strings.TrimSpace(existing.proxyPassRes)
+		wantRes, knownRes := srv.proxySync.RoleHasRestricted(r.Context(), roleID, false)
+		downgradedRes := false
+		if wantRes {
+			if nextRes == "" {
+				nextRes = GenerateRawToken(24)
+			}
+		} else if knownRes && nextRes != "" {
+			nextRes = ""
+			downgradedRes = true
+		}
+
+		proxyChanged := status != existing.status || nextProxyUser != existing.proxyUser || nextStd != existing.proxyPassStd || nextRes != existing.proxyPassRes
+		urgentProxy := (status != existing.status && status == "disabled") || downgradedRes
+
 		now := time.Now().UnixMilli()
 		tx, err := srv.store.db.Begin()
 		if err != nil {
@@ -845,8 +895,8 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		_, err = tx.Exec(
-			`UPDATE members SET kind=?, name=?, email=?, status=?, role_id=?, session_version=?, notes=?, updated_at=? WHERE id=?`,
-			kind, name, nullIfEmpty(email), status, roleID, nextSV, notes, now, id,
+			`UPDATE members SET kind=?, name=?, email=?, status=?, role_id=?, session_version=?, proxy_user=?, proxy_pass_std=?, proxy_pass_res=?, notes=?, updated_at=? WHERE id=?`,
+			kind, name, nullIfEmpty(email), status, roleID, nextSV, nextProxyUser, nextStd, nextRes, notes, now, id,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -864,6 +914,9 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		if proxyChanged {
+			srv.proxySync.MarkChanged(urgentProxy)
+		}
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
 		}
@@ -914,6 +967,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		srv.proxySync.MarkChanged(true)
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			remain, _ := srv.store.CountMembers()
 			if remain == 0 {
@@ -946,12 +1000,14 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 
 		now := time.Now().UnixMilli()
 		newToken := GenerateRawToken(24)
-		nextStd := existing.proxyPassStd
-		if nextStd != "" {
-			nextStd = GenerateRawToken(24)
+		nextUser := strings.TrimSpace(existing.proxyUser)
+		if nextUser == "" {
+			nextUser = GenerateProxyUser()
 		}
-		nextRes := existing.proxyPassRes
-		if nextRes != "" {
+		nextStd := GenerateRawToken(24)
+		wantRes, known := srv.proxySync.RoleHasRestricted(r.Context(), existing.roleID, false)
+		nextRes := ""
+		if wantRes || (!known && existing.proxyPassRes != "") {
 			nextRes = GenerateRawToken(24)
 		}
 
@@ -961,8 +1017,8 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		_, err = tx.Exec(
-			`UPDATE members SET sub_token=?, sub_token_rotated_at=?, proxy_pass_std=?, proxy_pass_res=?, updated_at=? WHERE id=?`,
-			newToken, now, nextStd, nextRes, now, id,
+			`UPDATE members SET sub_token=?, sub_token_rotated_at=?, proxy_user=?, proxy_pass_std=?, proxy_pass_res=?, updated_at=? WHERE id=?`,
+			newToken, now, nextUser, nextStd, nextRes, now, id,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -976,6 +1032,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		srv.proxySync.MarkChanged(true)
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
 		}
@@ -1152,8 +1209,10 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		roleSet := map[string]bool{}
+		roleRestricted := map[string]bool{}
 		for _, rl := range roles {
 			roleSet[rl.ID] = true
+			roleRestricted[rl.ID] = rl.HasRestricted
 		}
 
 		existing, _ := srv.store.ListMembersRaw()
@@ -1258,6 +1317,12 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 				return
 			}
 			newID := GenerateID("mem")
+			proxyUser := GenerateProxyUser()
+			proxyPassStd := GenerateRawToken(24)
+			proxyPassRes := ""
+			if roleRestricted[item.RoleID] {
+				proxyPassRes = GenerateRawToken(24)
+			}
 			note := truncateRunes(item.Notes, 200)
 			if note == "" {
 				note = truncateRunes(lp.Note, 200)
@@ -1265,10 +1330,11 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			_, err := tx.Exec(
 				`INSERT INTO members (
 					id, kind, name, email, status, role_id, sub_token, sub_token_rotated_at, session_version,
+					proxy_user, proxy_pass_std, proxy_pass_res,
 					legacy_profile_id, last_login_at, created_at, updated_at, notes
-				) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, 0, ?, ?, ?)`,
+				) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, 0, ?, ?, ?)`,
 				newID, item.Kind, item.Name, nullIfEmpty(item.Email), item.Status, item.RoleID,
-				lp.Token, lp.ID, now, now, note,
+				lp.Token, proxyUser, proxyPassStd, proxyPassRes, lp.ID, now, now, note,
 			)
 			if err != nil {
 				_ = tx.Rollback()
@@ -1285,6 +1351,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 
+		srv.proxySync.MarkChanged(false)
 		// Sync immediately with migrateHits so hits:<oldId> -> hits:<newId> is preserved losslessly.
 		_, _, syncErr := srv.subSync.SyncNow(r.Context(), migrateHits, false)
 		resp := map[string]any{

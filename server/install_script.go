@@ -94,7 +94,7 @@ Type=simple
 ExecStart=${BIN_PATH} --server ${SERVER} --token ${TOKEN} --interval ${INTERVAL} --probe-interval ${PROBE_INTERVAL}
 Restart=always
 RestartSec=5
-MemoryMax=48M
+MemoryMax=160M
 
 [Install]
 WantedBy=multi-user.target

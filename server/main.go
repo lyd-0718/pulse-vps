@@ -30,6 +30,7 @@ type Server struct {
 	alerts            *AlertEngine
 	lark              *LarkConfig
 	subSync           *SubSyncClient
+	proxySync         *ProxySyncCoordinator
 	agentDownloadBase string
 	webFS             fs.FS
 }
@@ -80,6 +81,7 @@ func (srv *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/ws", srv.hub.ServeWS)
 
 	srv.registerMemberRoutes(mux)
+	srv.registerProxySyncRoutes(mux)
 
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		ip := ClientIPFromRequest(r)
@@ -720,7 +722,8 @@ func (srv *Server) routes() http.Handler {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON payload"})
 			return
 		}
-		found, err := srv.store.HandleAgentReportByToken(HashToken(rawToken), payload, ClientIPFromRequest(r))
+		tokenHash := HashToken(rawToken)
+		found, err := srv.store.HandleAgentReportByToken(tokenHash, payload, ClientIPFromRequest(r))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -731,11 +734,19 @@ func (srv *Server) routes() http.Handler {
 		}
 		srv.hub.TriggerBroadcast()
 		targets, _ := srv.store.ListEnabledNodeProbes()
-		writeJSON(w, http.StatusOK, map[string]any{
+		resp := map[string]any{
 			"ok":           true,
 			"intervalSec":  2,
 			"probeTargets": targets,
-		})
+		}
+		if srv.proxySync != nil {
+			if node, err := srv.store.GetNodeByTokenHash(tokenHash); err == nil && node != nil {
+				if hash, _ := srv.proxySync.EffectiveHashForNode(node); hash != "" {
+					resp["proxySyncHash"] = hash
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, resp)
 	})
 
 	mux.HandleFunc("GET /install.sh", func(w http.ResponseWriter, r *http.Request) {
@@ -834,6 +845,7 @@ func main() {
 		log.Printf("WARNING: Lark OAuth partially configured; disabled until all required vars are set (missing: %s)", strings.Join(missing, ", "))
 	}
 	subSync := NewSubSyncClient(SubSyncConfigFromEnv(), store)
+	proxySync := NewProxySyncCoordinator(store, subSync)
 
 	var webFS fs.FS
 	if *webDir != "" {
@@ -857,6 +869,7 @@ func main() {
 		alerts:            alerts,
 		lark:              larkCfg,
 		subSync:           subSync,
+		proxySync:         proxySync,
 		agentDownloadBase: *downloadBase,
 		webFS:             webFS,
 	}
