@@ -11,6 +11,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@": decodeURIComponent(new URL("./src", import.meta.url).pathname),
+      },
+    },
     build: {
       outDir: "dist/client",
       emptyOutDir: true,

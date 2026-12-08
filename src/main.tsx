@@ -14,7 +14,7 @@ if (!isMemberPortalRoute) {
 }
 
 const fallback = (
-  <div className="flex h-dvh w-full items-center justify-center bg-[#eef3fb] text-[13px] font-medium text-[#3d4350]">
+  <div className="flex h-dvh w-full items-center justify-center bg-[#edf2fa] text-[13px] font-medium text-[#3d4350]">
     正在加载…
   </div>
 );

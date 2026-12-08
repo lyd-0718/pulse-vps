@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import {
   AlertTriangle,
-  Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Download,
-  ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   LogOut,
   QrCode,
@@ -15,6 +13,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MeResponse } from "../../shared/types";
 import * as api from "../lib/api";
 import {
@@ -24,8 +23,32 @@ import {
   SUB_CLIENTS,
   type SubClientKey,
 } from "../lib/qr";
-import { AccessibleModal } from "./AccessibleModal";
 import { BrandMark } from "./BrandMark";
+import {
+  GlassActionButton,
+  GlassBadge,
+  GlassButton,
+  GlassCard,
+  GlassLens,
+  GlassTabs,
+  setGlassTempo,
+} from "@/components/liquid-glass";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import {
+  GlassAccordion,
+  GlassAccordionContent,
+  GlassAccordionItem,
+  GlassAccordionTrigger,
+} from "@/components/liquid-glass/glass-accordion";
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
+import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 
 const ERROR_MESSAGES: Record<string, string> = {
   disabled: "你的账号已被管理员停用，如需恢复访问请联系管理员。",
@@ -42,6 +65,83 @@ const ERROR_MESSAGES: Record<string, string> = {
 const CLIENT_STORAGE_KEY = "prism_me_client";
 const NORULES_STORAGE_KEY = "prism_me_norules";
 
+const GRID_COLS = 15;
+const GRID_ROWS = 11;
+
+function gridFade(col: number, row: number): number {
+  const dx = (col - (GRID_COLS - 1) / 2) / (GRID_COLS / 2);
+  const dy = (row - (GRID_ROWS - 1) / 2) / (GRID_ROWS / 2);
+  return Math.min(1, Math.max(0, (1 - Math.hypot(dx, dy)) / 0.48));
+}
+
+function maskSubUrl(url: string): string {
+  return url.replace(/([?&]token=)([^&]+)/, (_match, prefix: string, tok: string) =>
+    tok.length > 8 ? `${prefix}${tok.slice(0, 4)}••••••${tok.slice(-4)}` : `${prefix}••••••`,
+  );
+}
+
+function formatRotatedAt(rawTs?: number): string {
+  if (!rawTs || rawTs <= 0) return "";
+  const ms = rawTs < 1e12 ? rawTs * 1000 : rawTs;
+  try {
+    return new Intl.DateTimeFormat("zh-CN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(ms));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Pure DOM backdrop in Prism's BrandMark spectrum + an optical ruled hairline grid.
+ * Because Liquid Glass captures real DOM elements (linear/radial backgrounds, shapes, lines)
+ * rather than ::before/::after or CSS shadows, placing real colour fields and ruled hairlines
+ * behind GlassCard / GlassAccordion / GlassDialog lets their rims bend real lines and hues.
+ */
+function PrismOpticalStage() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[#edf2fa]"
+      style={{
+        backgroundImage:
+          "radial-gradient(960px 640px at 10% 8%, rgba(46, 85, 172, 0.24), transparent 64%), radial-gradient(860px 580px at 90% 14%, rgba(92, 136, 220, 0.28), transparent 60%), radial-gradient(820px 600px at 84% 90%, rgba(255, 190, 87, 0.30), transparent 60%), radial-gradient(760px 560px at 16% 88%, rgba(147, 197, 253, 0.32), transparent 62%)",
+      }}
+    >
+      <span
+        className="absolute -top-24 -left-20 size-[380px] rounded-full opacity-55"
+        style={{ background: "radial-gradient(circle, rgba(46, 85, 172, 0.34), transparent 70%)" }}
+      />
+      <span
+        className="absolute top-[16%] -right-24 size-[340px] rounded-full opacity-60"
+        style={{ background: "radial-gradient(circle, rgba(92, 136, 220, 0.34), transparent 70%)" }}
+      />
+      <span
+        className="absolute -bottom-24 left-[55%] size-[360px] -translate-x-1/2 rounded-full opacity-65"
+        style={{ background: "radial-gradient(circle, rgba(255, 190, 87, 0.36), transparent 68%)" }}
+      />
+      <div
+        className="absolute top-[42%] left-1/2 grid -translate-x-1/2 -translate-y-1/2"
+        style={{ gridTemplateColumns: `repeat(${GRID_COLS}, 44px)` }}
+      >
+        {Array.from({ length: GRID_COLS * GRID_ROWS }, (_, idx) => {
+          const col = idx % GRID_COLS;
+          const row = Math.floor(idx / GRID_COLS);
+          return (
+            <span key={idx} className="relative size-11" style={{ opacity: gridFade(col, row) }}>
+              <span className="absolute inset-x-0 top-0 h-px bg-slate-900/[0.06]" />
+              <span className="absolute inset-y-0 left-0 w-px bg-slate-900/[0.06]" />
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function MemberPortal() {
   const [data, setData] = useState<MeResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,7 +153,6 @@ export function MemberPortal() {
       return "";
     }
   });
-  const [actionMsg, setActionMsg] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
 
   const [clientKey, setClientKey] = useState<SubClientKey>(() => {
     try {
@@ -73,20 +172,24 @@ export function MemberPortal() {
     }
   });
 
-  const [copied, setCopied] = useState(false);
+  const [urlRevealed, setUrlRevealed] = useState(false);
+  const [avatarBroken, setAvatarBroken] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
-  const [qrMode, setQrMode] = useState<"sub" | "import">("sub");
+  const [qrMode, setQrMode] = useState<"sub" | "import">("import");
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
-  const [rotating, setRotating] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
   const [syncNoticeDismissed, setSyncNoticeDismissed] = useState(false);
+
+  useEffect(() => {
+    setGlassTempo("quick");
+  }, []);
 
   const loadMe = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.fetchMe();
       setData(res);
+      setAvatarBroken(false);
       document.title = `${res.siteTitle || "Prism"} · 我的订阅`;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "加载失败，请刷新重试");
@@ -97,7 +200,6 @@ export function MemberPortal() {
 
   useEffect(() => {
     void loadMe();
-    // Clean ?error=... from address bar after capturing it once
     try {
       if (window.location.search.includes("error=")) {
         window.history.replaceState({}, "", "/me");
@@ -116,16 +218,13 @@ export function MemberPortal() {
     }
   };
 
-  const toggleNoRules = () => {
-    setNoRules((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(NORULES_STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+  const handleSetNoRules = (next: boolean) => {
+    setNoRules(next);
+    try {
+      localStorage.setItem(NORULES_STORAGE_KEY, next ? "1" : "0");
+    } catch {
+      // ignore
+    }
   };
 
   const activeClient = useMemo(
@@ -143,7 +242,9 @@ export function MemberPortal() {
     return activeClient.importUrl(subUrl, `${data.siteTitle || "公司网络"} - ${data.member.name}`);
   }, [subUrl, activeClient, data]);
 
-  const qrContent = qrMode === "import" && importUrl ? importUrl : subUrl;
+  const effectiveQrMode = qrMode === "import" && importUrl ? "import" : "sub";
+  const qrContent = effectiveQrMode === "import" ? importUrl : subUrl;
+
   const qrSvg = useMemo(() => {
     if (!qrOpen || !qrContent) return null;
     try {
@@ -153,21 +254,30 @@ export function MemberPortal() {
     }
   }, [qrOpen, qrContent]);
 
-  const handleCopy = async () => {
-    if (!subUrl) return;
+  const displayedUrl = useMemo(() => {
+    if (!subUrl) return "";
+    return urlRevealed ? subUrl : maskSubUrl(subUrl);
+  }, [subUrl, urlRevealed]);
+
+  const rotatedAtLabel = useMemo(
+    () => formatRotatedAt(data?.member?.subTokenRotatedAt),
+    [data?.member?.subTokenRotatedAt],
+  );
+
+  const isZeroRulesActive = noRules && activeClient.key !== "share";
+
+  const handleCopyAction = async () => {
+    if (!subUrl) {
+      throw new Error("订阅地址尚未就绪");
+    }
     const ok = await copyTextToClipboard(subUrl);
-    if (ok) {
-      setCopied(true);
-      setActionMsg({ text: "订阅地址已复制到剪贴板", tone: "ok" });
-      window.setTimeout(() => setCopied(false), 1800);
-    } else {
-      setActionMsg({ text: "复制失败，请手动选中上方链接复制", tone: "err" });
+    if (!ok) {
+      toast.error("复制失败", { description: "请先显示完整地址后再手动复制" });
+      throw new Error("复制失败，请手动复制上方链接");
     }
   };
 
   const handleRotate = async () => {
-    setRotating(true);
-    setActionMsg(null);
     try {
       const res = await api.rotateMyToken();
       setData((prev) =>
@@ -185,13 +295,14 @@ export function MemberPortal() {
           : prev,
       );
       setSyncNoticeDismissed(false);
-      setRotateConfirmOpen(false);
-      setActionMsg({ text: "订阅链接已重置，旧链接已作废，请重新导入客户端", tone: "ok" });
+      setUrlRevealed(false);
+      toast.success("新订阅链接已生成", {
+        description: "旧订阅地址已立即作废，请在客户端重新导入",
+      });
     } catch (err) {
-      setActionMsg({ text: err instanceof Error ? err.message : "重置失败，请稍后重试", tone: "err" });
-      setRotateConfirmOpen(false);
-    } finally {
-      setRotating(false);
+      toast.error("重置失败", {
+        description: err instanceof Error ? err.message : "请稍后重试",
+      });
     }
   };
 
@@ -200,389 +311,462 @@ export function MemberPortal() {
     try {
       await api.logoutMe();
       setData((prev) => (prev ? { ...prev, authenticated: false, member: undefined, role: undefined } : prev));
-      setActionMsg(null);
     } catch (err) {
-      setActionMsg({ text: err instanceof Error ? err.message : "退出失败", tone: "err" });
+      toast.error("退出登录失败", {
+        description: err instanceof Error ? err.message : "请稍后重试",
+      });
     } finally {
       setLoggingOut(false);
     }
   };
 
   return (
-    <div
-      className="relative min-h-dvh w-full overflow-x-hidden px-4 py-8 text-[#111827] sm:px-6 sm:py-12"
-      style={{
-        background:
-          "radial-gradient(960px 620px at 14% 8%, rgba(160, 206, 255, 0.45), transparent 65%), radial-gradient(820px 580px at 88% 16%, rgba(186, 230, 253, 0.42), transparent 62%), radial-gradient(760px 640px at 50% 96%, rgba(219, 234, 254, 0.55), transparent 65%), #eef3fb",
-      }}
-    >
-      <div className="mx-auto w-full max-w-[680px]">
-        {loading ? (
-          <div className="flex min-h-[60vh] items-center justify-center">
-            <div className="liquid-glass inline-flex items-center gap-3 rounded-full px-5 py-3 text-[13px] font-medium text-[#3d4350]">
-              <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
-              <span>正在检查登录状态…</span>
-            </div>
-          </div>
-        ) : !data?.authenticated || !data.member ? (
-          /* ---------- Unauthenticated Lark Login Card ---------- */
-          <div className="mx-auto mt-10 max-w-[420px]">
-            <main className="liquid-glass rounded-[22px] p-7 sm:p-8">
-              <div className="flex flex-col items-center text-center">
-                <BrandMark size={54} />
-                <h1 className="mt-4 text-[21px] font-semibold tracking-[-0.025em] text-[#111827]">
-                  {data?.siteTitle || "Prism"} · 我的订阅
-                </h1>
-                <p className="mt-1.5 text-[13px] leading-relaxed text-[#3f4859]">
-                  使用公司 Lark 企业账号登录，自助领取个人专属代理订阅并一键导入客户端
-                </p>
-              </div>
+    <div className="h-dvh w-full overflow-x-hidden overflow-y-auto overscroll-y-contain text-[#111827]">
+      <div className="relative isolate min-h-full w-full px-4 py-7 sm:px-6 sm:py-11">
+        <PrismOpticalStage />
+        <GlassToaster side="top" align="end" title="通知" labels={{ less: "收起", clear: "清空" }} />
 
-              {errorBanner && (
-                <div
-                  role="alert"
-                  className="mt-5 flex items-start gap-2.5 rounded-[12px] bg-[#dc2626]/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed font-medium text-[#b91c1c]"
+      {loading ? (
+        <div className="flex min-h-[70vh] items-center justify-center">
+          <GlassCard
+            role="status"
+            aria-label="加载中"
+            tint={0.82}
+            blur={6}
+            className="inline-flex items-center gap-3.5 rounded-full px-6 py-3.5 text-[13.5px] font-medium text-slate-700"
+          >
+            <BrandMark size={26} />
+            <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
+            <span>正在验证企业身份…</span>
+          </GlassCard>
+        </div>
+      ) : !data?.authenticated || !data.member ? (
+        /* ---------- Unauthenticated Lark Login View ---------- */
+        <div className="flex min-h-[calc(100dvh-5.5rem)] items-center justify-center">
+          <main className="relative w-full max-w-[432px] rounded-[28px] border border-slate-900/[0.08] bg-white/84 p-7 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-8">
+            <GlassBadge className="absolute -top-2.5 right-6 bg-[#0a6cff] text-white" dotColor="#bfdbfe">
+              Lark
+            </GlassBadge>
+
+            <div className="flex flex-col items-center text-center">
+              <BrandMark size={52} />
+              <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.025em] text-slate-900">
+                {data?.siteTitle || "Prism"} · 我的订阅
+              </h1>
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-600">
+                使用公司 Lark 企业账号登录，自助领取个人专属代理订阅并一键导入客户端
+              </p>
+            </div>
+
+            {errorBanner && (
+              <div
+                role="alert"
+                className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-600/20 bg-rose-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed font-medium text-rose-800"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                <span>{errorBanner}</span>
+              </div>
+            )}
+
+            <div className="mt-6">
+              {data?.larkEnabled ? (
+                <GlassButton
+                  asChild
+                  material="tinted"
+                  size="lg"
+                  className="w-full bg-[#0a6cff] text-white"
+                  icon={<Shield />}
+                  iconPosition="start"
                 >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{errorBanner}</span>
+                  <a href="/api/auth/lark/login">使用 Lark 企业账号登录</a>
+                </GlassButton>
+              ) : (
+                <div className="rounded-2xl border border-amber-500/25 bg-amber-50 px-4 py-3 text-center text-[12.5px] leading-relaxed text-amber-900">
+                  管理员尚未完成 Lark 应用配置，暂时无法自助登录，请联系管理员获取订阅链接。
                 </div>
               )}
+            </div>
 
-              <div className="mt-6">
-                {data?.larkEnabled ? (
-                  <a
-                    href="/api/auth/lark/login"
-                    className="liquid-btn-primary inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-medium no-underline"
-                  >
-                    <Shield className="h-4 w-4" aria-hidden="true" />
-                    <span>使用 Lark 企业账号登录</span>
-                  </a>
-                ) : (
-                  <div className="rounded-[12px] bg-[#FF9500]/12 px-4 py-3 text-center text-[12.5px] leading-relaxed text-[#7a3600]">
-                    管理员尚未完成 Lark 应用配置，暂时无法自助登录，请联系管理员获取订阅链接。
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-6 flex items-center justify-between border-t border-[#0f172a]/[0.07] pt-4 text-[12px] text-[#414d61]">
-                <span>仅限本公司内部成员使用</span>
-                <a href="/" className="font-medium text-[#0058c4] transition hover:underline">
-                  管理员入口 →
-                </a>
-              </div>
-            </main>
-          </div>
-        ) : (
-          /* ---------- Authenticated Employee Self-Service View ---------- */
-          <div className="space-y-4">
-            {/* Header identity card */}
-            <header className="liquid-glass flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-5 py-4">
-              <div className="flex min-w-0 items-center gap-3.5">
-                {data.member.avatarUrl ? (
+            <div className="mt-6 flex items-center justify-between border-t border-slate-900/[0.08] pt-4 text-[12px] text-slate-600">
+              <span>仅限本公司内部成员使用</span>
+              <a href="/" className="font-medium text-[#0058c4] underline-offset-4 transition hover:underline">
+                管理员入口 →
+              </a>
+            </div>
+          </main>
+        </div>
+      ) : (
+        /* ---------- Authenticated Employee Self-Service Workbench ---------- */
+        <main className="mx-auto flex w-full max-w-[700px] flex-col gap-4 pb-10">
+          {/* 1. Member Pass Identity Header (GlassCard over Optical Stage) */}
+          <GlassCard
+            role="group"
+            aria-label="成员通行证"
+            tint={0.82}
+            blur={6}
+            className="relative rounded-[26px] p-5 sm:px-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                {data.member.avatarUrl && !avatarBroken ? (
                   <img
                     src={data.member.avatarUrl}
                     alt={data.member.name}
                     referrerPolicy="no-referrer"
-                    className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-white/80"
+                    onError={() => setAvatarBroken(true)}
+                    className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white"
                   />
                 ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0058c4]/12 text-[16px] font-semibold text-[#0058c4]">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0058c4]/12 text-[17px] font-semibold text-[#0058c4] ring-1 ring-[#0058c4]/15">
                     {data.member.name.slice(0, 1).toUpperCase()}
                   </div>
                 )}
-                <div className="min-w-0">
+
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-[#111827]">
+                    <h1 className="truncate text-[18px] font-semibold tracking-[-0.025em] text-slate-900">
                       {data.member.name}
                     </h1>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0058c4]/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#0058c4]">
+                    <span className="inline-flex items-center rounded-full bg-[#0058c4]/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#004499]">
                       {data.role?.name || data.member.roleId}
                     </span>
-                    {data.role?.hasRestricted && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9500]/16 px-2.5 py-0.5 text-[11px] font-semibold text-[#7a3600]">
-                        <Sparkles className="h-3 w-3" aria-hidden="true" />
-                        含 AI 专属节点
-                      </span>
-                    )}
                   </div>
-                  <p className="mt-0.5 truncate text-[12.5px] text-[#414d61]">
+                  <p className="mt-0.5 truncate text-[12.5px] text-slate-600">
                     {data.member.email || "Lark 企业认证成员"}
                     {data.role?.description ? ` · ${data.role.description}` : ""}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={handleLogout}
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="border border-slate-900/12 bg-white/90 text-slate-700"
+                icon={<LogOut />}
+                iconPosition="start"
                 disabled={loggingOut}
-                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-[#3d4350] disabled:opacity-50"
+                onClick={handleLogout}
               >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>退出</span>
-              </button>
-            </header>
+                {loggingOut ? "退出中" : "退出"}
+              </GlassButton>
+            </div>
 
-            {/* 60-second edge propagation notice after creation or rotation */}
-            {data.syncNotice && !syncNoticeDismissed && (
-              <div className="liquid-glass flex items-start justify-between gap-3 rounded-[16px] border border-[#0058c4]/20 bg-[#0058c4]/[0.06] px-4 py-3 text-[12.5px] leading-relaxed text-[#004499]">
-                <div className="flex items-start gap-2.5">
-                  <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-                  <span>
-                    你的订阅链接刚刚开通或重置，全球边缘节点正在同步（约需 30～60 秒）。如果客户端首次导入提示失败，请稍等半分钟再重试一次。
+            {(data.member.hasProxyPassStd || data.role?.hasRestricted || data.member.subTokenHint || rotatedAtLabel) && (
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-900/[0.07] pt-3 text-[11.5px] text-slate-700">
+                {data.member.hasProxyPassStd && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2.5 py-0.5 font-medium text-emerald-800">
+                    独立直出凭据
                   </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSyncNoticeDismissed(true)}
-                  aria-label="关闭同步提示"
-                  className="shrink-0 rounded-full p-1 transition hover:bg-white/40"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-
-            {actionMsg && (
-              <div
-                role="status"
-                className={`liquid-glass rounded-[14px] px-4 py-2.5 text-[12.5px] font-medium ${
-                  actionMsg.tone === "err" ? "text-[#b91c1c]" : "text-[#0f5226]"
-                }`}
-              >
-                {actionMsg.text}
-              </div>
-            )}
-
-            {/* Main Subscription Card */}
-            <section className="liquid-glass rounded-[20px] p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-[15.5px] font-semibold tracking-[-0.02em] text-[#111827]">
-                    专属订阅链接
-                  </h2>
-                  <p className="mt-0.5 text-[12.5px] text-[#414d61]">
-                    先选择你的代理客户端，再一键导入或扫码使用
-                  </p>
-                </div>
-              </div>
-
-              {/* Client Selector */}
-              <div
-                role="tablist"
-                aria-label="选择代理客户端"
-                className="liquid-segment-track mt-4 grid grid-cols-2 gap-1 rounded-[14px] p-1 sm:grid-cols-5"
-              >
-                {SUB_CLIENTS.map((c) => {
-                  const active = c.key === activeClient.key;
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => selectClient(c.key)}
-                      className={`min-h-[36px] rounded-[11px] px-3 text-[13px] transition ${
-                        active
-                          ? "liquid-segment-thumb font-semibold text-[#111827]"
-                          : "font-medium text-[#3d4350] hover:text-[#111827]"
-                      }`}
-                    >
-                      {c.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="mt-2.5 text-[12px] leading-relaxed text-[#414d61]">{activeClient.hint}</p>
-
-              {activeClient.key !== "share" && (
-                <div className="mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-[#0f172a]/[0.035] px-3.5 py-2.5 ring-1 ring-[#0f172a]/[0.06]">
-                  <div className="min-w-0">
-                    <div className="text-[12.5px] font-semibold text-[#111827]">
-                      仅下发节点（零规则 · 自定义配置）
-                    </div>
-                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#414d61]">
-                      {noRules
-                        ? "已切换为纯净节点池（剔除预设策略组与受限家宽节点），可直接导入自行写覆写，或填入 Clash proxy-providers / Surge policy-path"
-                        : "默认包含公司分流规则（内网直达、国内直连、办公与 AI 自动分流），推荐绝大多数同事保持关闭"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={noRules}
-                    aria-label="仅下发节点（零规则 · 自定义配置）"
-                    onClick={toggleNoRules}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-                      noRules ? "bg-[#0058c4]" : "bg-[#0f172a]/20"
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
-                        noRules ? "translate-x-5" : "translate-x-0.5"
-                      }`}
-                    />
-                  </button>
-                </div>
-              )}
-
-              {/* URL Display + Actions */}
-              {subUrl ? (
-                <>
-                  <div className="mt-4 rounded-[14px] bg-[#0f172a]/[0.04] px-3.5 py-3 ring-1 ring-[#0f172a]/[0.06]">
-                    <div className="select-all break-all font-mono text-[12.5px] leading-relaxed text-[#111827]">
-                      {subUrl}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={handleCopy}
-                      className="liquid-btn-primary inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-5 text-[13.5px] font-medium"
-                    >
-                      {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      <span>{copied ? "已复制" : "复制订阅地址"}</span>
-                    </button>
-
-                    {importUrl && (
-                      <a
-                        href={importUrl}
-                        className="liquid-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium text-[#0058c4] no-underline"
-                      >
-                        <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>一键导入 {activeClient.label}</span>
-                      </a>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setQrMode("sub");
-                        setQrOpen(true);
-                      }}
-                      className="liquid-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-full px-4 text-[13.5px] font-medium"
-                    >
-                      <QrCode className="h-4 w-4" aria-hidden="true" />
-                      <span>二维码</span>
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="mt-4 rounded-[12px] bg-[#FF9500]/12 px-4 py-3 text-[12.5px] text-[#7a3600]">
-                  管理员尚未配置订阅服务地址（SUB_WORKER_URL），请联系管理员检查配置。
-                </div>
-              )}
-
-              {/* Security & Reset Strip */}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#0f172a]/[0.07] pt-4 text-[12px] text-[#414d61]">
-                <span>请勿将此链接发给他人或贴入公开文档；若怀疑泄露可随时一键重置。</span>
-                <button
-                  type="button"
-                  onClick={() => setRotateConfirmOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-[#b91c1c] transition hover:bg-[#dc2626]/10"
-                >
-                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>重置订阅链接</span>
-                </button>
-              </div>
-            </section>
-
-            {/* Collapsible Quick Start Guide */}
-            <section className="liquid-glass rounded-[18px] px-5 py-3.5">
-              <button
-                type="button"
-                onClick={() => setGuideOpen((v) => !v)}
-                aria-expanded={guideOpen}
-                className="flex w-full items-center justify-between gap-2 text-left text-[13.5px] font-semibold text-[#111827]"
-              >
-                <span>新手导入步骤说明</span>
-                {guideOpen ? (
-                  <ChevronUp className="h-4 w-4 text-[#414d61]" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-[#414d61]" />
                 )}
-              </button>
-              {guideOpen && (
-                <div className="mt-3 space-y-3 border-t border-[#0f172a]/[0.07] pt-3 text-[12.5px] leading-relaxed text-[#3d4350]">
-                  <div>
-                    <div className="font-semibold text-[#111827]">电脑端（Clash Verge Rev / Mihomo Party / FlClash）</div>
-                    <p className="mt-0.5">
-                      点击上方「一键导入 Clash」自动唤起客户端；或复制订阅地址，在客户端「订阅 / Profiles」页面粘贴并更新，然后开启「系统代理」或「TUN 模式」即可。
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-[#111827]">macOS / iOS（Surge）</div>
-                    <p className="mt-0.5">
-                      需使用 Surge Mac ≥ 6.4.3 或 Surge iOS ≥ 5.17（Surge 6）以支持 AnyTLS 协议。切换到「Surge」标签后可直接点击「一键导入 Surge」或扫码导入；如自建规则，可开启「仅下发节点」后在本地配置里用 <code className="rounded bg-[#0f172a]/[0.06] px-1 py-0.5 font-mono text-[11.5px]">policy-path</code> 引用。
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-[#111827]">iOS / iPadOS（Shadowrocket 小火箭）</div>
-                    <p className="mt-0.5">
-                      切换到「Shadowrocket」标签后，用手机打开本页直接点「一键导入」，或在电脑上点「二维码」→ 切换到「一键导入」码，用小火箭左上角扫码导入。
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-[#111827]">重要提示</div>
-                    <p className="mt-0.5">
-                      分流规则已由公司统一维护（内网与国内直连、办公与 AI 服务自动走专线），无需手动改规则；如遇节点调整，在客户端点击一次「更新订阅」即可同步。
-                    </p>
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-        )}
-      </div>
+                {data.role?.hasRestricted && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-900">
+                    <Sparkles className="h-3 w-3" aria-hidden="true" />
+                    含 AI 专属节点
+                  </span>
+                )}
+                {data.member.subTokenHint && (
+                  <span className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 font-mono-num font-medium text-slate-700">
+                    密钥 {data.member.subTokenHint}
+                  </span>
+                )}
+                {rotatedAtLabel && (
+                  <span className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 font-mono-num text-slate-600">
+                    上次重置 {rotatedAtLabel}
+                  </span>
+                )}
+              </div>
+            )}
+          </GlassCard>
 
-      {/* QR Code Modal */}
-      <AccessibleModal open={qrOpen} onClose={() => setQrOpen(false)} ariaLabel="订阅二维码">
-        <div className="liquid-sheet w-full max-w-[360px] rounded-[22px] p-6 text-center">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[16px] font-semibold text-[#111827]">扫码导入（{activeClient.label}）</h3>
-            <button
-              type="button"
-              onClick={() => setQrOpen(false)}
-              aria-label="关闭二维码"
-              className="liquid-btn flex h-8 w-8 items-center justify-center rounded-full text-[#3d4350]"
+          {/* 2. 60-Second Edge Propagation Notice after Creation or Rotation */}
+          {data.syncNotice && !syncNoticeDismissed && (
+            <div
+              role="status"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-[#0058c4]/20 bg-white/88 px-4 py-3 text-[12.5px] leading-relaxed text-[#004499] shadow-xs backdrop-blur-md"
             >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {importUrl && (
-            <div className="liquid-segment-track mt-4 grid grid-cols-2 gap-1 rounded-[12px] p-1">
+              <div className="flex items-start gap-2.5">
+                <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0058c4]" aria-hidden="true" />
+                <span>
+                  你的订阅链接刚刚开通或重置，全球边缘节点正在同步（约需 30～60 秒）。如果客户端首次导入提示失败，请稍等半分钟再重试一次。
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={() => setQrMode("sub")}
-                className={`min-h-[32px] rounded-[9px] text-[12.5px] font-medium ${
-                  qrMode === "sub" ? "liquid-segment-thumb font-semibold text-[#111827]" : "text-[#3d4350]"
-                }`}
+                onClick={() => setSyncNoticeDismissed(true)}
+                aria-label="关闭同步提示"
+                className="shrink-0 rounded-full p-1 text-slate-600 transition hover:bg-slate-900/[0.06] hover:text-slate-900"
               >
-                订阅地址
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrMode("import")}
-                className={`min-h-[32px] rounded-[9px] text-[12.5px] font-medium ${
-                  qrMode === "import" ? "liquid-segment-thumb font-semibold text-[#111827]" : "text-[#3d4350]"
-                }`}
-              >
-                一键导入码
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
 
-          <div className="mt-4 flex justify-center">
+          {/* 3. Main Subscription Workbench (Plain Panel with Liquid Glass Controls) */}
+          <section className="rounded-[28px] border border-slate-900/[0.08] bg-white/86 p-5 shadow-[0_20px_50px_-22px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">专属订阅链接</h2>
+                <p className="mt-0.5 text-[12.5px] text-slate-600">
+                  先选择你的客户端，再一键导入、复制地址或扫码同步
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${
+                  isZeroRulesActive
+                    ? "bg-amber-500/16 text-amber-900"
+                    : "bg-[#0058c4]/10 text-[#004499]"
+                }`}
+              >
+                {isZeroRulesActive ? "零规则 · 纯节点池" : "公司智能分流"}
+              </span>
+            </div>
+
+            {/* Responsive 2D Client Selector powered by UI SDK + Liquid GlassLens */}
+            <SegmentedControl<SubClientKey>
+              aria-label="选择代理客户端"
+              value={activeClient.key}
+              onValueChange={(next) => {
+                if (next !== null) selectClient(next);
+              }}
+              data-glass-host=""
+              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-900/[0.055] p-1.5 sm:grid-cols-5"
+            >
+              <GlassLens value={activeClient.key} />
+              {SUB_CLIENTS.map((c, idx) => {
+                const selected = c.key === activeClient.key;
+                const spanLastMobile = idx === SUB_CLIENTS.length - 1 ? "col-span-2 sm:col-span-1" : "";
+                return (
+                  <SegmentedControlItem
+                    key={c.key}
+                    value={c.key}
+                    className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] ${spanLastMobile} ${
+                      selected
+                        ? "text-slate-900 [[data-glass-traveling]_&]:text-slate-600"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {selected && (
+                      <span
+                        aria-hidden="true"
+                        data-glass-highlight=""
+                        className="absolute inset-0 rounded-xl bg-white shadow-xs [[data-glass-moving]_&]:opacity-0"
+                      />
+                    )}
+                    <span className="relative z-20">{c.label}</span>
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
+
+            <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600">{activeClient.hint}</p>
+
+            {/* Zero-Rules Switch (Liquid Glass WebGL2 Switch) */}
+            {activeClient.key !== "share" && (
+              <div className="mt-3.5 rounded-2xl bg-slate-900/[0.035] px-4 py-3 ring-1 ring-slate-900/[0.06] [&>div]:flex [&>div]:w-full [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_label]:min-w-0 [&_label]:flex-1">
+                <Switch
+                  checked={noRules}
+                  onChange={handleSetNoRules}
+                  label="仅下发节点（零规则 · 自定义配置）"
+                  description={
+                    noRules
+                      ? "已切换为纯净节点池（自动剔除预设策略组与高价家宽节点），可自行编写覆写规则或填入 Surge policy-path / Clash proxy-providers"
+                      : "默认包含公司分流规则（内网直达、国内直连、办公与 AI 自动分流），推荐绝大多数同事保持关闭"
+                  }
+                  labelSide="left"
+                  size="md"
+                  color="#0a6cff"
+                  theme="light"
+                />
+              </div>
+            )}
+
+            {/* Subscription URL Well + Primary 48px Glass Action Row */}
+            {subUrl ? (
+              <>
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl bg-slate-900/[0.045] px-4 py-3 ring-1 ring-slate-900/[0.06]">
+                  <div
+                    className={`min-w-0 flex-1 break-all font-mono text-[12.5px] leading-relaxed text-slate-900 ${
+                      urlRevealed ? "select-all" : "select-none"
+                    }`}
+                  >
+                    {displayedUrl}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setUrlRevealed((prev) => !prev)}
+                    aria-label={urlRevealed ? "隐藏完整订阅密钥" : "显示完整订阅地址"}
+                    aria-pressed={urlRevealed}
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white/80 px-2.5 text-[11.5px] font-medium text-slate-700 ring-1 ring-slate-900/[0.08] transition hover:bg-white hover:text-slate-900"
+                  >
+                    {urlRevealed ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>隐藏</span>
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>显示</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Single 48px control row with >= 8px gaps (gap-3 = 12px) */}
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <GlassActionButton
+                    size="lg"
+                    material="tinted"
+                    className="bg-[#0a6cff] text-white"
+                    icon={<Copy />}
+                    pendingLabel="正在复制"
+                    successLabel="已复制地址"
+                    errorLabel="复制失败，点击重试"
+                    resetAfter={2400}
+                    resetKey={`${activeClient.key}-${noRules}`}
+                    onAction={handleCopyAction}
+                  >
+                    复制订阅地址
+                  </GlassActionButton>
+
+                  {importUrl && (
+                    <GlassButton
+                      asChild
+                      size="lg"
+                      material="tinted"
+                      className="border border-slate-900/14 bg-white text-slate-900"
+                      icon={<Download />}
+                      iconPosition="start"
+                    >
+                      <a href={importUrl}>一键导入 {activeClient.label}</a>
+                    </GlassButton>
+                  )}
+
+                  <GlassButton
+                    size="lg"
+                    material="tinted"
+                    className="border border-slate-900/14 bg-white text-slate-900"
+                    icon={<QrCode />}
+                    iconPosition="start"
+                    onClick={() => {
+                      setQrMode(importUrl ? "import" : "sub");
+                      setQrOpen(true);
+                    }}
+                  >
+                    二维码
+                  </GlassButton>
+                </div>
+              </>
+            ) : (
+              <div className="mt-4 rounded-2xl border border-amber-500/25 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900">
+                管理员尚未配置订阅服务地址（SUB_WORKER_URL），请联系管理员检查配置。
+              </div>
+            )}
+
+            {/* Security & Reset Strip */}
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-900/[0.08] pt-4">
+              <p className="text-[12px] text-slate-600">
+                请勿将此链接转发他人或贴入公开文档；若怀疑泄露可随时重置。
+              </p>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="border border-rose-600/20 bg-rose-50 text-rose-700"
+                icon={<KeyRound />}
+                iconPosition="start"
+                onClick={() => setRotateConfirmOpen(true)}
+              >
+                重置订阅链接
+              </GlassButton>
+            </div>
+          </section>
+
+          {/* 4. Interactive Liquid Glass Tiles FAQ (directly over optical stage) */}
+          <section aria-labelledby="me-guide-heading" className="pt-2">
+            <h2
+              id="me-guide-heading"
+              className="mb-2.5 px-1 text-[14.5px] font-semibold tracking-[-0.015em] text-slate-900"
+            >
+              接入步骤与分流说明
+            </h2>
+
+            <GlassAccordion variant="tiles" hiddenUntilFound tint={0.76} blur={10.25} className="w-full">
+              <GlassAccordionItem value="clash">
+                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
+                  电脑端：Clash Verge Rev / Mihomo Party / FlClash
+                </GlassAccordionTrigger>
+                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
+                  切换到「Clash」标签后，点击「一键导入 Clash」即可自动唤起客户端；或复制订阅地址，在客户端「订阅 / Profiles」页面粘贴并更新，随后开启「系统代理」或「TUN 模式」即可。
+                </GlassAccordionContent>
+              </GlassAccordionItem>
+
+              <GlassAccordionItem value="surge">
+                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
+                  macOS / iOS：Surge 6（原生 AnyTLS 支持）
+                </GlassAccordionTrigger>
+                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
+                  需使用 Surge Mac ≥ 6.4.3 或 Surge iOS ≥ 5.17（Surge 6）以完整支持 AnyTLS 协议。选择「Surge」标签后可直接点击「一键导入 Surge」或扫码导入；如需完全自建规则，开启上方「仅下发节点」开关，再在本地配置中使用{" "}
+                  <code className="rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-slate-900">
+                    policy-path
+                  </code>{" "}
+                  引用即可。
+                </GlassAccordionContent>
+              </GlassAccordionItem>
+
+              <GlassAccordionItem value="shadowrocket">
+                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
+                  iOS / iPadOS：Shadowrocket 小火箭
+                </GlassAccordionTrigger>
+                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
+                  切换到「Shadowrocket」标签后，用手机打开本页直接点「一键导入」；或在电脑上点击「二维码」→ 默认即为「一键导入码」，用小火箭首页左上角扫码即可一键添加。
+                </GlassAccordionContent>
+              </GlassAccordionItem>
+
+              <GlassAccordionItem value="rules">
+                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
+                  公司智能分流 vs 零规则纯节点模式
+                </GlassAccordionTrigger>
+                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
+                  默认模式由公司统一维护分流规则（公司内网与国内站点直连、海外办公与 AI 服务自动走对应专线）；开启「仅下发节点」后将仅返回纯净节点列表并自动隐藏高价家宽节点，方便自行编写规则同时避免误触全局高额流量。
+                </GlassAccordionContent>
+              </GlassAccordionItem>
+            </GlassAccordion>
+          </section>
+        </main>
+      )}
+
+      {/* QR Code Dialog (Liquid GlassDialog) */}
+      <GlassDialog open={qrOpen} onOpenChange={setQrOpen}>
+        <GlassDialogContent className="items-center text-center">
+          <GlassDialogTitle>扫码导入 {activeClient.label}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {effectiveQrMode === "import" && importUrl
+              ? `用手机相机或 ${activeClient.label} 扫描下方二维码，直接唤起导入`
+              : "扫描获取纯订阅地址，可在客户端手动添加订阅"}
+          </GlassDialogDescription>
+
+          {importUrl && (
+            <GlassTabs
+              aria-label="二维码类型"
+              size="md"
+              value={effectiveQrMode}
+              onValueChange={(next) => setQrMode(next)}
+              className="mx-auto"
+              options={[
+                { value: "import", label: "一键导入码" },
+                { value: "sub", label: "纯订阅链接" },
+              ]}
+            />
+          )}
+
+          <div className="flex justify-center py-1">
             {qrSvg ? (
-              <div className="rounded-[16px] bg-white p-3 shadow-sm ring-1 ring-[#0f172a]/[0.08]">
+              <div className="rounded-2xl bg-white p-3.5 shadow-sm ring-1 ring-slate-900/[0.08]">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox={`0 0 ${qrSvg.viewBoxSize} ${qrSvg.viewBoxSize}`}
-                  width={220}
-                  height={220}
+                  width={216}
+                  height={216}
                   shapeRendering="crispEdges"
                   aria-label="订阅二维码图像"
                 >
@@ -591,54 +775,42 @@ export function MemberPortal() {
                 </svg>
               </div>
             ) : (
-              <p className="py-10 text-[12.5px] text-[#414d61]">无法生成二维码</p>
+              <p className="py-10 text-[13px] text-slate-600">无法生成二维码</p>
             )}
           </div>
 
-          <p className="mt-3 text-[12px] text-[#414d61]">
-            {qrMode === "import"
-              ? `用手机相机或 ${activeClient.label} 扫码直接唤起导入`
-              : "扫出纯订阅链接，可在客户端手动添加订阅"}
-          </p>
-          {importUrl && (
-            <a
-              href={importUrl}
-              className="liquid-btn mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium text-[#0058c4] no-underline"
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>直接在本机打开 {activeClient.label}</span>
-            </a>
-          )}
-        </div>
-      </AccessibleModal>
+          <GlassDialogFooter className="w-full">
+            <GlassDialogClose>关闭</GlassDialogClose>
+            {importUrl && (
+              <GlassDialogClose
+                variant="solid"
+                onClick={() => {
+                  window.location.href = importUrl;
+                }}
+              >
+                本机打开
+              </GlassDialogClose>
+            )}
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      {/* Rotate Token Confirmation Modal */}
-      <AccessibleModal open={rotateConfirmOpen} onClose={() => setRotateConfirmOpen(false)} ariaLabel="确认重置订阅链接">
-        <div className="liquid-sheet w-full max-w-[390px] rounded-[20px] p-6">
-          <h3 className="text-[16.5px] font-semibold text-[#111827]">确认重置订阅链接？</h3>
-          <p className="mt-2 text-[13px] leading-relaxed text-[#3d4350]">
-            重置后，你原来的订阅地址将立即作废，电脑和手机上原有的订阅将无法再拉取更新，需要重新导入一次新链接。每小时最多重置 3 次。
-          </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setRotateConfirmOpen(false)}
-              disabled={rotating}
-              className="liquid-btn min-h-[40px] rounded-full px-4 text-[13px] font-medium"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onClick={handleRotate}
-              disabled={rotating}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#dc2626] px-5 text-[13px] font-medium text-white transition hover:bg-[#b91c1c] disabled:opacity-50"
-            >
-              {rotating ? "重置中…" : "确认重置"}
-            </button>
-          </div>
-        </div>
-      </AccessibleModal>
+      {/* Token Reset Alert Dialog (Liquid GlassDialog alert) */}
+      <GlassDialog alert open={rotateConfirmOpen} onOpenChange={setRotateConfirmOpen}>
+        <GlassDialogContent>
+          <GlassDialogTitle>重置专属订阅链接？</GlassDialogTitle>
+          <GlassDialogDescription>
+            重置后原订阅地址将立即作废，电脑和手机上已导入的旧配置无法再拉取更新，需要重新导入新链接（每小时最多重置 3 次）。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose variant="solid" className="bg-[#dc2626]! text-white!" action={handleRotate}>
+              确认重置
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+      </div>
     </div>
   );
 }
