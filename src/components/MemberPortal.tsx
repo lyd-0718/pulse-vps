@@ -13,7 +13,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MeResponse } from "../../shared/types";
 import * as api from "../lib/api";
 import {
@@ -230,6 +230,7 @@ export function MemberPortal() {
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [syncNoticeDismissed, setSyncNoticeDismissed] = useState(false);
+  const lastSilentRefreshAtRef = useRef<number>(0);
 
   useEffect(() => {
     setGlassTempo("quick");
@@ -240,12 +241,31 @@ export function MemberPortal() {
     try {
       const res = await api.fetchMe();
       setData(res);
+      lastSilentRefreshAtRef.current = Date.now();
       setAvatarBroken(false);
       document.title = `${res.siteTitle || "Prism"} · 我的订阅`;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "加载失败，请刷新重试");
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const refreshMeSilent = useCallback(async () => {
+    const now = Date.now();
+    if (now - lastSilentRefreshAtRef.current < 5000) return;
+    lastSilentRefreshAtRef.current = now;
+    try {
+      const fresh = await api.fetchMe();
+      setData((prev) => ({
+        ...fresh,
+        syncNotice: prev?.syncNotice ?? fresh.syncNotice,
+      }));
+      if (fresh.siteTitle) {
+        document.title = `${fresh.siteTitle} · 我的订阅`;
+      }
+    } catch {
+      // ignore transient focus refresh error
     }
   }, []);
 
@@ -259,6 +279,24 @@ export function MemberPortal() {
       // ignore
     }
   }, [loadMe]);
+
+  useEffect(() => {
+    if (!data?.authenticated) return;
+    const onFocus = () => {
+      void refreshMeSilent();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshMeSilent();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [data?.authenticated, refreshMeSilent]);
 
   const selectClient = (key: SubClientKey) => {
     setClientKey(key);
@@ -331,20 +369,34 @@ export function MemberPortal() {
   const handleRotate = async () => {
     try {
       const res = await api.rotateMyToken();
-      setData((prev) =>
-        prev && prev.member
-          ? {
-              ...prev,
-              syncNotice: res.syncNotice,
-              member: {
-                ...prev.member,
-                subToken: res.subToken,
-                subTokenHint: res.subTokenHint,
-                subTokenRotatedAt: res.subTokenRotatedAt,
-              },
-            }
-          : prev,
-      );
+      let synced = false;
+      try {
+        const fresh = await api.fetchMe();
+        setData({
+          ...fresh,
+          syncNotice: res.syncNotice ?? fresh.syncNotice,
+        });
+        lastSilentRefreshAtRef.current = Date.now();
+        synced = true;
+      } catch {
+        // fallback to optimistic token merge if fetchMe fails transiently
+      }
+      if (!synced) {
+        setData((prev) =>
+          prev && prev.member
+            ? {
+                ...prev,
+                syncNotice: res.syncNotice,
+                member: {
+                  ...prev.member,
+                  subToken: res.subToken,
+                  subTokenHint: res.subTokenHint,
+                  subTokenRotatedAt: res.subTokenRotatedAt,
+                },
+              }
+            : prev,
+        );
+      }
       setSyncNoticeDismissed(false);
       setUrlRevealed(false);
       toast.success("新订阅链接已生成", {
@@ -642,7 +694,7 @@ export function MemberPortal() {
                   label="仅下发节点（零规则 · 自定义配置）"
                   description={
                     noRules
-                      ? "已切换为纯净节点池（自动剔除预设策略组与高价家宽节点），可自行编写覆写规则或填入 Surge policy-path / Clash proxy-providers"
+                      ? "已切换为纯净节点池（完整下发当前套餐全部节点，仅剥离预设分流规则与策略组），可自行编写覆写规则或填入 Surge policy-path / Clash proxy-providers"
                       : "默认包含公司分流规则（内网直达、国内直连、办公与 AI 自动分流），推荐绝大多数同事保持关闭"
                   }
                   labelSide="left"
@@ -809,7 +861,7 @@ export function MemberPortal() {
                   公司智能分流 vs 零规则纯节点模式
                 </GlassAccordionTrigger>
                 <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
-                  默认模式由公司统一维护分流规则（公司内网与国内站点直连、海外办公与 AI 服务自动走对应专线）；开启「仅下发节点」后将仅返回纯净节点列表并自动隐藏高价家宽节点，方便自行编写规则同时避免误触全局高额流量。
+                  默认模式由公司统一维护分流规则（公司内网与国内站点直连、海外办公与 AI 服务自动走对应专线）；开启「仅下发节点」后将完整下发你当前套餐内的全部节点（含已授权的专属/家宽节点），仅剥离预设策略组与分流规则，方便高阶用户自行编写分流配置。
                 </GlassAccordionContent>
               </GlassAccordionItem>
             </GlassAccordion>

@@ -49,7 +49,7 @@ export const SUB_CLIENTS: ReadonlyArray<SubClientDef> = [
   {
     key: "share",
     label: "通用节点",
-    hint: "适用于 v2rayN、v2rayNG、Hiddify 等仅识别节点列表的客户端（不含分流规则与家宽隔离节点）",
+    hint: "适用于 v2rayN、v2rayNG、Hiddify 等仅识别节点列表的客户端（不含分流规则，完整下发当前套餐全部节点）",
     query: "&fmt=share",
     importUrl: null,
   },
