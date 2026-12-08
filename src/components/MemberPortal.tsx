@@ -402,7 +402,7 @@ export function MemberPortal() {
             optics={HERO_CARD_OPTICS}
             className="relative w-full max-w-[432px] rounded-[30px] p-7 sm:p-8"
           >
-            <GlassBadge className="absolute -top-2.5 right-6 bg-[#0a6cff] text-white" dotColor="#bfdbfe">
+            <GlassBadge tint={0.45} className="absolute -top-2.5 right-6 bg-[#2e55ac] text-white" dotColor="#dbeafe">
               Lark
             </GlassBadge>
 
@@ -430,10 +430,11 @@ export function MemberPortal() {
               {data?.larkEnabled ? (
                 <GlassButton
                   asChild
-                  material="tinted"
+                  material="clear"
+                  tint={0.44}
                   size="lg"
-                  className="w-full bg-[#0a6cff] text-white"
-                  icon={<Shield />}
+                  className="w-full text-slate-900"
+                  icon={<Shield className="text-[#2e55ac]" />}
                   iconPosition="start"
                 >
                   <a href="/api/auth/lark/login">使用 Lark 企业账号登录</a>
