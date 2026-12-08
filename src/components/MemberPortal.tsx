@@ -32,6 +32,7 @@ import {
   GlassLens,
   GlassTabs,
   setGlassTempo,
+  type GlassOptics,
 } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import {
@@ -65,8 +66,54 @@ const ERROR_MESSAGES: Record<string, string> = {
 const CLIENT_STORAGE_KEY = "prism_me_client";
 const NORULES_STORAGE_KEY = "prism_me_norules";
 
-const GRID_COLS = 15;
-const GRID_ROWS = 11;
+const GRID_COLS = 17;
+const GRID_ROWS = 22;
+
+const HERO_CARD_OPTICS: GlassOptics = {
+  bendMode: "edge",
+  refraction: 1.35,
+  dispersion: 0.22,
+  bevel: 1.05,
+  light: 1.08,
+  rim: 1.2,
+  rimWidth: 0.42,
+  fresnel: 1.35,
+  inner: 0.88,
+  reflection: 0.92,
+  caustic: 0.8,
+  mirror: 1,
+  saturation: 1.65,
+  frostMix: 0.82,
+  frostEdge: 1.22,
+  cursorLight: true,
+  shadow: 0,
+};
+
+const PASS_CARD_OPTICS: GlassOptics = {
+  ...HERO_CARD_OPTICS,
+  rimWidth: 0.85,
+  inner: 0.92,
+};
+
+const TILE_ACCORDION_OPTICS: GlassOptics = {
+  bendMode: "edge",
+  refraction: 1.3,
+  dispersion: 0.18,
+  bevel: 1.0,
+  light: 1.05,
+  rim: 1.18,
+  rimWidth: 0.95,
+  fresnel: 1.3,
+  inner: 0.85,
+  reflection: 0.88,
+  caustic: 0.75,
+  mirror: 1,
+  saturation: 1.6,
+  frostMix: 0.82,
+  frostEdge: 1.2,
+  cursorLight: true,
+  shadow: 0,
+};
 
 function gridFade(col: number, row: number): number {
   const dx = (col - (GRID_COLS - 1) / 2) / (GRID_COLS / 2);
@@ -105,26 +152,30 @@ function PrismOpticalStage() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[#edf2fa]"
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-[#dfe8f8]"
       style={{
         backgroundImage:
-          "radial-gradient(960px 640px at 10% 8%, rgba(46, 85, 172, 0.24), transparent 64%), radial-gradient(860px 580px at 90% 14%, rgba(92, 136, 220, 0.28), transparent 60%), radial-gradient(820px 600px at 84% 90%, rgba(255, 190, 87, 0.30), transparent 60%), radial-gradient(760px 560px at 16% 88%, rgba(147, 197, 253, 0.32), transparent 62%)",
+          "radial-gradient(960px 640px at 14% 10%, rgba(37, 99, 235, 0.28), transparent 64%), radial-gradient(880px 600px at 86% 18%, rgba(56, 189, 248, 0.28), transparent 60%), radial-gradient(860px 620px at 82% 88%, rgba(245, 158, 11, 0.30), transparent 60%), radial-gradient(780px 580px at 18% 82%, rgba(99, 102, 241, 0.24), transparent 62%)",
       }}
     >
       <span
-        className="absolute -top-24 -left-20 size-[380px] rounded-full opacity-55"
-        style={{ background: "radial-gradient(circle, rgba(46, 85, 172, 0.34), transparent 70%)" }}
+        className="absolute top-[3%] left-[max(0px,calc(50%-430px))] size-[420px] rounded-full opacity-75"
+        style={{ background: "radial-gradient(circle, rgba(37, 99, 235, 0.42), transparent 68%)" }}
       />
       <span
-        className="absolute top-[16%] -right-24 size-[340px] rounded-full opacity-60"
-        style={{ background: "radial-gradient(circle, rgba(92, 136, 220, 0.34), transparent 70%)" }}
+        className="absolute top-[18%] right-[max(0px,calc(50%-440px))] size-[400px] rounded-full opacity-75"
+        style={{ background: "radial-gradient(circle, rgba(14, 165, 233, 0.38), transparent 68%)" }}
       />
       <span
-        className="absolute -bottom-24 left-[55%] size-[360px] -translate-x-1/2 rounded-full opacity-65"
-        style={{ background: "radial-gradient(circle, rgba(255, 190, 87, 0.36), transparent 68%)" }}
+        className="absolute top-[48%] left-[max(0px,calc(50%-410px))] size-[420px] rounded-full opacity-75"
+        style={{ background: "radial-gradient(circle, rgba(79, 112, 229, 0.34), transparent 68%)" }}
+      />
+      <span
+        className="absolute bottom-[4%] right-[max(0px,calc(50%-420px))] size-[440px] rounded-full opacity-80"
+        style={{ background: "radial-gradient(circle, rgba(245, 158, 11, 0.38), transparent 68%)" }}
       />
       <div
-        className="absolute top-[42%] left-1/2 grid -translate-x-1/2 -translate-y-1/2"
+        className="absolute top-1/2 left-1/2 grid -translate-x-1/2 -translate-y-1/2"
         style={{ gridTemplateColumns: `repeat(${GRID_COLS}, 44px)` }}
       >
         {Array.from({ length: GRID_COLS * GRID_ROWS }, (_, idx) => {
@@ -132,8 +183,8 @@ function PrismOpticalStage() {
           const row = Math.floor(idx / GRID_COLS);
           return (
             <span key={idx} className="relative size-11" style={{ opacity: gridFade(col, row) }}>
-              <span className="absolute inset-x-0 top-0 h-px bg-slate-900/[0.06]" />
-              <span className="absolute inset-y-0 left-0 w-px bg-slate-900/[0.06]" />
+              <span className="absolute inset-x-0 top-0 h-px bg-slate-900/[0.065]" />
+              <span className="absolute inset-y-0 left-0 w-px bg-slate-900/[0.065]" />
             </span>
           );
         })}
@@ -331,9 +382,10 @@ export function MemberPortal() {
           <GlassCard
             role="status"
             aria-label="加载中"
-            tint={0.82}
-            blur={6}
-            className="inline-flex items-center gap-3.5 rounded-full px-6 py-3.5 text-[13.5px] font-medium text-slate-700"
+            tint={0.44}
+            blur={16}
+            optics={PASS_CARD_OPTICS}
+            className="inline-flex items-center gap-3.5 rounded-full px-6 py-3.5 text-[13.5px] font-medium text-slate-800"
           >
             <BrandMark size={26} />
             <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
@@ -343,7 +395,13 @@ export function MemberPortal() {
       ) : !data?.authenticated || !data.member ? (
         /* ---------- Unauthenticated Lark Login View ---------- */
         <div className="flex min-h-[calc(100dvh-5.5rem)] items-center justify-center">
-          <main className="relative w-full max-w-[432px] rounded-[28px] border border-slate-900/[0.08] bg-white/84 p-7 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-8">
+          <GlassCard
+            role="main"
+            tint={0.42}
+            blur={16}
+            optics={HERO_CARD_OPTICS}
+            className="relative w-full max-w-[432px] rounded-[30px] p-7 sm:p-8"
+          >
             <GlassBadge className="absolute -top-2.5 right-6 bg-[#0a6cff] text-white" dotColor="#bfdbfe">
               Lark
             </GlassBadge>
@@ -353,7 +411,7 @@ export function MemberPortal() {
               <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.025em] text-slate-900">
                 {data?.siteTitle || "Prism"} · 我的订阅
               </h1>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-600">
+              <p className="mt-1.5 text-[13.5px] leading-relaxed text-slate-700">
                 使用公司 Lark 企业账号登录，自助领取个人专属代理订阅并一键导入客户端
               </p>
             </div>
@@ -361,7 +419,7 @@ export function MemberPortal() {
             {errorBanner && (
               <div
                 role="alert"
-                className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-600/20 bg-rose-50 px-3.5 py-2.5 text-[12.5px] leading-relaxed font-medium text-rose-800"
+                className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-600/20 bg-rose-50/90 px-3.5 py-2.5 text-[12.5px] leading-relaxed font-medium text-rose-800"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
                 <span>{errorBanner}</span>
@@ -381,19 +439,19 @@ export function MemberPortal() {
                   <a href="/api/auth/lark/login">使用 Lark 企业账号登录</a>
                 </GlassButton>
               ) : (
-                <div className="rounded-2xl border border-amber-500/25 bg-amber-50 px-4 py-3 text-center text-[12.5px] leading-relaxed text-amber-900">
+                <div className="rounded-2xl border border-amber-500/25 bg-amber-50/90 px-4 py-3 text-center text-[12.5px] leading-relaxed text-amber-900">
                   管理员尚未完成 Lark 应用配置，暂时无法自助登录，请联系管理员获取订阅链接。
                 </div>
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-between border-t border-slate-900/[0.08] pt-4 text-[12px] text-slate-600">
+            <div className="mt-6 flex items-center justify-between border-t border-white/50 pt-4 text-[12px] text-slate-700">
               <span>仅限本公司内部成员使用</span>
-              <a href="/" className="font-medium text-[#0058c4] underline-offset-4 transition hover:underline">
+              <a href="/" className="font-medium text-[#0052b8] underline-offset-4 transition hover:underline">
                 管理员入口 →
               </a>
             </div>
-          </main>
+          </GlassCard>
         </div>
       ) : (
         /* ---------- Authenticated Employee Self-Service Workbench ---------- */
@@ -402,9 +460,10 @@ export function MemberPortal() {
           <GlassCard
             role="group"
             aria-label="成员通行证"
-            tint={0.82}
-            blur={6}
-            className="relative rounded-[26px] p-5 sm:px-6"
+            tint={0.4}
+            blur={16}
+            optics={PASS_CARD_OPTICS}
+            className="relative rounded-[28px] p-5 sm:px-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex min-w-0 flex-1 items-center gap-3.5">
@@ -414,10 +473,10 @@ export function MemberPortal() {
                     alt={data.member.name}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarBroken(true)}
-                    className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white"
+                    className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-white/90"
                   />
                 ) : (
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0058c4]/12 text-[17px] font-semibold text-[#0058c4] ring-1 ring-[#0058c4]/15">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#0058c4]/14 text-[17px] font-semibold text-[#004499] ring-1 ring-white/70">
                     {data.member.name.slice(0, 1).toUpperCase()}
                   </div>
                 )}
@@ -427,11 +486,11 @@ export function MemberPortal() {
                     <h1 className="truncate text-[18px] font-semibold tracking-[-0.025em] text-slate-900">
                       {data.member.name}
                     </h1>
-                    <span className="inline-flex items-center rounded-full bg-[#0058c4]/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#004499]">
+                    <span className="inline-flex items-center rounded-full bg-[#0058c4]/12 px-2.5 py-0.5 text-[11.5px] font-semibold text-[#004499] ring-1 ring-white/55">
                       {data.role?.name || data.member.roleId}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-[12.5px] text-slate-600">
+                  <p className="mt-0.5 truncate text-[12.5px] text-slate-700">
                     {data.member.email || "Lark 企业认证成员"}
                     {data.role?.description ? ` · ${data.role.description}` : ""}
                   </p>
@@ -440,8 +499,9 @@ export function MemberPortal() {
 
               <GlassButton
                 size="sm"
-                material="tinted"
-                className="border border-slate-900/12 bg-white/90 text-slate-700"
+                material="clear"
+                tint={0.48}
+                className="text-slate-800"
                 icon={<LogOut />}
                 iconPosition="start"
                 disabled={loggingOut}
@@ -452,25 +512,25 @@ export function MemberPortal() {
             </div>
 
             {(data.member.hasProxyPassStd || data.role?.hasRestricted || data.member.subTokenHint || rotatedAtLabel) && (
-              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-slate-900/[0.07] pt-3 text-[11.5px] text-slate-700">
+              <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-white/45 pt-3 text-[11.5px] text-slate-800">
                 {data.member.hasProxyPassStd && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/10 px-2.5 py-0.5 font-medium text-emerald-800">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600/12 px-2.5 py-0.5 font-medium text-emerald-900 ring-1 ring-white/55">
                     独立直出凭据
                   </span>
                 )}
                 {data.role?.hasRestricted && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-900">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/18 px-2.5 py-0.5 font-medium text-amber-950 ring-1 ring-white/55">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
                     含 AI 专属节点
                   </span>
                 )}
                 {data.member.subTokenHint && (
-                  <span className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 font-mono-num font-medium text-slate-700">
+                  <span className="rounded-full bg-white/42 px-2.5 py-0.5 font-mono-num font-medium text-slate-800 ring-1 ring-white/55">
                     密钥 {data.member.subTokenHint}
                   </span>
                 )}
                 {rotatedAtLabel && (
-                  <span className="rounded-full bg-slate-900/[0.05] px-2.5 py-0.5 font-mono-num text-slate-600">
+                  <span className="rounded-full bg-white/42 px-2.5 py-0.5 font-mono-num text-slate-700 ring-1 ring-white/55">
                     上次重置 {rotatedAtLabel}
                   </span>
                 )}
@@ -480,9 +540,12 @@ export function MemberPortal() {
 
           {/* 2. 60-Second Edge Propagation Notice after Creation or Rotation */}
           {data.syncNotice && !syncNoticeDismissed && (
-            <div
+            <GlassCard
               role="status"
-              className="flex items-start justify-between gap-3 rounded-2xl border border-[#0058c4]/20 bg-white/88 px-4 py-3 text-[12.5px] leading-relaxed text-[#004499] shadow-xs backdrop-blur-md"
+              tint={0.42}
+              blur={15}
+              optics={PASS_CARD_OPTICS}
+              className="relative flex items-start justify-between gap-3 rounded-[22px] px-4 py-3.5 text-[12.5px] leading-relaxed text-[#003a8c]"
             >
               <div className="flex items-start gap-2.5">
                 <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0058c4]" aria-hidden="true" />
@@ -494,27 +557,36 @@ export function MemberPortal() {
                 type="button"
                 onClick={() => setSyncNoticeDismissed(true)}
                 aria-label="关闭同步提示"
-                className="shrink-0 rounded-full p-1 text-slate-600 transition hover:bg-slate-900/[0.06] hover:text-slate-900"
+                className="shrink-0 rounded-full p-1 text-slate-700 transition hover:bg-white/60 hover:text-slate-900"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-            </div>
+            </GlassCard>
           )}
 
-          {/* 3. Main Subscription Workbench (Plain Panel with Liquid Glass Controls) */}
-          <section className="rounded-[28px] border border-slate-900/[0.08] bg-white/86 p-5 shadow-[0_20px_50px_-22px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6">
+          {/* 3. Main Subscription Workbench (3D Sculpted Liquid GlassCard) */}
+          <GlassCard
+            role="region"
+            aria-labelledby="me-sub-heading"
+            tint={0.4}
+            blur={16}
+            optics={HERO_CARD_OPTICS}
+            className="relative rounded-[30px] p-5 sm:p-6"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">专属订阅链接</h2>
-                <p className="mt-0.5 text-[12.5px] text-slate-600">
+                <h2 id="me-sub-heading" className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">
+                  专属订阅链接
+                </h2>
+                <p className="mt-0.5 text-[12.5px] text-slate-700">
                   先选择你的客户端，再一键导入、复制地址或扫码同步
                 </p>
               </div>
               <span
-                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${
+                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11.5px] font-semibold ring-1 ring-white/60 ${
                   isZeroRulesActive
-                    ? "bg-amber-500/16 text-amber-900"
-                    : "bg-[#0058c4]/10 text-[#004499]"
+                    ? "bg-amber-500/18 text-amber-950"
+                    : "bg-[#0058c4]/12 text-[#004499]"
                 }`}
               >
                 {isZeroRulesActive ? "零规则 · 纯节点池" : "公司智能分流"}
@@ -529,7 +601,7 @@ export function MemberPortal() {
                 if (next !== null) selectClient(next);
               }}
               data-glass-host=""
-              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-900/[0.055] p-1.5 sm:grid-cols-5"
+              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.065] p-1.5 ring-1 ring-white/45 sm:grid-cols-5"
             >
               <GlassLens value={activeClient.key} />
               {SUB_CLIENTS.map((c, idx) => {
@@ -541,15 +613,15 @@ export function MemberPortal() {
                     value={c.key}
                     className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] ${spanLastMobile} ${
                       selected
-                        ? "text-slate-900 [[data-glass-traveling]_&]:text-slate-600"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "text-slate-900 [[data-glass-traveling]_&]:text-slate-700"
+                        : "text-slate-700 hover:text-slate-900"
                     }`}
                   >
                     {selected && (
                       <span
                         aria-hidden="true"
                         data-glass-highlight=""
-                        className="absolute inset-0 rounded-xl bg-white shadow-xs [[data-glass-moving]_&]:opacity-0"
+                        className="absolute inset-0 rounded-xl bg-white/90 shadow-xs [[data-glass-moving]_&]:opacity-0"
                       />
                     )}
                     <span className="relative z-20">{c.label}</span>
@@ -558,11 +630,11 @@ export function MemberPortal() {
               })}
             </SegmentedControl>
 
-            <p className="mt-2.5 text-[12px] leading-relaxed text-slate-600">{activeClient.hint}</p>
+            <p className="mt-2.5 text-[12px] leading-relaxed text-slate-700">{activeClient.hint}</p>
 
             {/* Zero-Rules Switch (Liquid Glass WebGL2 Switch) */}
             {activeClient.key !== "share" && (
-              <div className="mt-3.5 rounded-2xl bg-slate-900/[0.035] px-4 py-3 ring-1 ring-slate-900/[0.06] [&>div]:flex [&>div]:w-full [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_label]:min-w-0 [&_label]:flex-1">
+              <div className="mt-3.5 rounded-2xl bg-white/32 px-4 py-3 ring-1 ring-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] [&>div]:flex [&>div]:w-full [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_label]:min-w-0 [&_label]:flex-1">
                 <Switch
                   checked={noRules}
                   onChange={handleSetNoRules}
@@ -583,7 +655,7 @@ export function MemberPortal() {
             {/* Subscription URL Well + Primary 48px Glass Action Row */}
             {subUrl ? (
               <>
-                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl bg-slate-900/[0.045] px-4 py-3 ring-1 ring-slate-900/[0.06]">
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl bg-white/32 px-4 py-3 ring-1 ring-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
                   <div
                     className={`min-w-0 flex-1 break-all font-mono text-[12.5px] leading-relaxed text-slate-900 ${
                       urlRevealed ? "select-all" : "select-none"
@@ -596,7 +668,7 @@ export function MemberPortal() {
                     onClick={() => setUrlRevealed((prev) => !prev)}
                     aria-label={urlRevealed ? "隐藏完整订阅密钥" : "显示完整订阅地址"}
                     aria-pressed={urlRevealed}
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white/80 px-2.5 text-[11.5px] font-medium text-slate-700 ring-1 ring-slate-900/[0.08] transition hover:bg-white hover:text-slate-900"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white/65 px-2.5 text-[11.5px] font-medium text-slate-800 ring-1 ring-white/80 transition hover:bg-white/90 hover:text-slate-950"
                   >
                     {urlRevealed ? (
                       <>
@@ -633,8 +705,9 @@ export function MemberPortal() {
                     <GlassButton
                       asChild
                       size="lg"
-                      material="tinted"
-                      className="border border-slate-900/14 bg-white text-slate-900"
+                      material="clear"
+                      tint={0.48}
+                      className="text-slate-900"
                       icon={<Download />}
                       iconPosition="start"
                     >
@@ -644,8 +717,9 @@ export function MemberPortal() {
 
                   <GlassButton
                     size="lg"
-                    material="tinted"
-                    className="border border-slate-900/14 bg-white text-slate-900"
+                    material="clear"
+                    tint={0.48}
+                    className="text-slate-900"
                     icon={<QrCode />}
                     iconPosition="start"
                     onClick={() => {
@@ -658,20 +732,20 @@ export function MemberPortal() {
                 </div>
               </>
             ) : (
-              <div className="mt-4 rounded-2xl border border-amber-500/25 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900">
+              <div className="mt-4 rounded-2xl border border-amber-500/25 bg-amber-50/90 px-4 py-3 text-[12.5px] text-amber-900">
                 管理员尚未配置订阅服务地址（SUB_WORKER_URL），请联系管理员检查配置。
               </div>
             )}
 
             {/* Security & Reset Strip */}
             <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-900/[0.08] pt-4">
-              <p className="text-[12px] text-slate-600">
+              <p className="text-[12px] text-slate-700">
                 请勿将此链接转发他人或贴入公开文档；若怀疑泄露可随时重置。
               </p>
               <GlassButton
                 size="sm"
                 material="tinted"
-                className="border border-rose-600/20 bg-rose-50 text-rose-700"
+                className="border border-rose-600/20 bg-rose-50/90 text-rose-700"
                 icon={<KeyRound />}
                 iconPosition="start"
                 onClick={() => setRotateConfirmOpen(true)}
@@ -679,7 +753,7 @@ export function MemberPortal() {
                 重置订阅链接
               </GlassButton>
             </div>
-          </section>
+          </GlassCard>
 
           {/* 4. Interactive Liquid Glass Tiles FAQ (directly over optical stage) */}
           <section aria-labelledby="me-guide-heading" className="pt-2">
@@ -690,7 +764,14 @@ export function MemberPortal() {
               接入步骤与分流说明
             </h2>
 
-            <GlassAccordion variant="tiles" hiddenUntilFound tint={0.76} blur={10.25} className="w-full">
+            <GlassAccordion
+              variant="tiles"
+              hiddenUntilFound
+              tint={0.42}
+              blur={15}
+              optics={TILE_ACCORDION_OPTICS}
+              className="w-full"
+            >
               <GlassAccordionItem value="clash">
                 <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
                   电脑端：Clash Verge Rev / Mihomo Party / FlClash
