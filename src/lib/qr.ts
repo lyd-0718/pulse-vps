@@ -1,4 +1,4 @@
-export type SubClientKey = "clash" | "shadowrocket" | "singbox" | "share";
+export type SubClientKey = "clash" | "surge" | "shadowrocket" | "singbox" | "share";
 
 export interface SubClientDef {
   key: SubClientKey;
@@ -6,6 +6,15 @@ export interface SubClientDef {
   hint: string;
   query: string;
   importUrl: ((subUrl: string, name: string) => string) | null;
+}
+
+function toBase64Url(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 export const SUB_CLIENTS: ReadonlyArray<SubClientDef> = [
@@ -17,11 +26,18 @@ export const SUB_CLIENTS: ReadonlyArray<SubClientDef> = [
     importUrl: (u, n) => `clash://install-config?url=${encodeURIComponent(u)}&name=${encodeURIComponent(n)}`,
   },
   {
+    key: "surge",
+    label: "Surge",
+    hint: "适用于 Surge Mac (≥ 6.4.3) 与 Surge iOS (≥ 5.17 / Surge 6)，原生支持 AnyTLS 协议与托管自动更新",
+    query: "&fmt=surge",
+    importUrl: (u) => `surge:///install-config?url=${encodeURIComponent(u)}`,
+  },
+  {
     key: "shadowrocket",
     label: "Shadowrocket",
     hint: "适用于 iOS / macOS 小火箭。显式附带原生 conf 格式参数，自动匹配分流规则",
     query: "&fmt=shadowrocket",
-    importUrl: (u, n) => `shadowrocket://add/sub://${btoa(u)}?remark=${encodeURIComponent(n)}`,
+    importUrl: (u, n) => `shadowrocket://add/sub://${toBase64Url(u)}?remark=${encodeURIComponent(n)}`,
   },
   {
     key: "singbox",
@@ -39,9 +55,15 @@ export const SUB_CLIENTS: ReadonlyArray<SubClientDef> = [
   },
 ];
 
-export function buildSubUrl(workerUrl: string, token: string, client: SubClientDef): string {
+export function buildSubUrl(
+  workerUrl: string,
+  token: string,
+  client: SubClientDef,
+  opts?: { noRules?: boolean },
+): string {
   const base = workerUrl.replace(/\/+$/, "");
-  return `${base}/sub?token=${encodeURIComponent(token)}${client.query}`;
+  const noRulesQuery = opts?.noRules && client.key !== "share" ? "&norules=1" : "";
+  return `${base}/sub?token=${encodeURIComponent(token)}${client.query}${noRulesQuery}`;
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

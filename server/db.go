@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -23,6 +24,10 @@ type Store struct {
 	db *sql.DB
 	// Last sampler tick at which every healthy host was silent at once (see SampleNodeAvailability)
 	fleetSilentAt int64
+
+	probeCacheMu            sync.RWMutex
+	cachedEnabledNodeProbes []ProbeTargetDto
+	probeCacheValid         bool
 }
 
 func OpenStore(dbPath string) (*Store, error) {
@@ -216,6 +221,9 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_audit_created ON member_audit_logs(created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_nodes_token_hash ON nodes(token_hash)`,
+		`CREATE INDEX IF NOT EXISTS idx_edge_probe_ts ON edge_probe_history(ts)`,
+		`CREATE INDEX IF NOT EXISTS idx_audit_target_created ON member_audit_logs(target_member_id, created_at DESC)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -657,7 +665,23 @@ func (s *Store) ListProbeTargets() ([]ProbeTargetDto, error) {
 	return out, nil
 }
 
+func (s *Store) InvalidateProbeCache() {
+	s.probeCacheMu.Lock()
+	s.probeCacheValid = false
+	s.cachedEnabledNodeProbes = nil
+	s.probeCacheMu.Unlock()
+}
+
 func (s *Store) ListEnabledNodeProbes() ([]ProbeTargetDto, error) {
+	s.probeCacheMu.RLock()
+	if s.probeCacheValid {
+		cp := make([]ProbeTargetDto, len(s.cachedEnabledNodeProbes))
+		copy(cp, s.cachedEnabledNodeProbes)
+		s.probeCacheMu.RUnlock()
+		return cp, nil
+	}
+	s.probeCacheMu.RUnlock()
+
 	rows, err := s.db.Query("SELECT id, name, type, target, expected_status FROM probe_targets WHERE enabled = 1 AND type IN ('tcp_node', 'http_node') ORDER BY created_at ASC")
 	if err != nil {
 		return nil, err
@@ -672,6 +696,11 @@ func (s *Store) ListEnabledNodeProbes() ([]ProbeTargetDto, error) {
 		}
 		out = append(out, t)
 	}
+	s.probeCacheMu.Lock()
+	s.cachedEnabledNodeProbes = make([]ProbeTargetDto, len(out))
+	copy(s.cachedEnabledNodeProbes, out)
+	s.probeCacheValid = true
+	s.probeCacheMu.Unlock()
 	return out, nil
 }
 
@@ -953,18 +982,32 @@ func computeCounterDelta(raw, lastRaw, payloadUptime, prevUptime, elapsedSec int
 }
 
 func (s *Store) HandleAgentReportByToken(tokenHash string, payload AgentReportPayload, remoteIP string) (bool, error) {
-	return s.handleAgentReportAt(tokenHash, "", payload, remoteIP, time.Now().UnixMilli())
+	found, _, err := s.handleAgentReportAtWithNode(tokenHash, "", payload, remoteIP, time.Now().UnixMilli())
+	return found, err
+}
+
+func (s *Store) HandleAgentReportByTokenWithNode(tokenHash string, payload AgentReportPayload, remoteIP string) (*nodeRow, error) {
+	found, node, err := s.handleAgentReportAtWithNode(tokenHash, "", payload, remoteIP, time.Now().UnixMilli())
+	if err != nil || !found {
+		return nil, err
+	}
+	return node, nil
 }
 
 func (s *Store) HandleAgentReport(node *nodeRow, payload AgentReportPayload, remoteIP string) error {
-	_, err := s.handleAgentReportAt("", node.id, payload, remoteIP, time.Now().UnixMilli())
+	_, _, err := s.handleAgentReportAtWithNode("", node.id, payload, remoteIP, time.Now().UnixMilli())
 	return err
 }
 
 func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentReportPayload, remoteIP string, now int64) (bool, error) {
+	found, _, err := s.handleAgentReportAtWithNode(tokenHash, nodeID, payload, remoteIP, now)
+	return found, err
+}
+
+func (s *Store) handleAgentReportAtWithNode(tokenHash, nodeID string, payload AgentReportPayload, remoteIP string, now int64) (bool, *nodeRow, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	var row *sql.Row
 	if tokenHash != "" {
@@ -975,17 +1018,17 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 	loaded, err := scanNodeRow(row)
 	if err == sql.ErrNoRows {
 		_ = tx.Rollback()
-		return false, nil
+		return false, nil, nil
 	}
 	if err != nil {
 		_ = tx.Rollback()
-		return false, err
+		return false, nil, err
 	}
 	node := &loaded
 
 	if isStaleOutOfOrderReport(payload, node, now) {
 		_ = tx.Rollback()
-		return true, nil
+		return true, node, nil
 	}
 
 	cycleKey := computeCycleKey(now, node.trafficResetDay)
@@ -1158,7 +1201,7 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 	)
 	if err != nil {
 		_ = tx.Rollback()
-		return false, err
+		return false, nil, err
 	}
 
 	if deltaRx > 0 || deltaTx > 0 {
@@ -1170,7 +1213,7 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 			node.id, dayKeyCST(now), deltaRx, deltaTx,
 		); err != nil {
 			_ = tx.Rollback()
-			return false, err
+			return false, nil, err
 		}
 	}
 
@@ -1199,13 +1242,13 @@ func (s *Store) handleAgentReportAt(tokenHash, nodeID string, payload AgentRepor
 		)
 		if err != nil {
 			_ = tx.Rollback()
-			return false, err
+			return false, nil, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return false, nil, err
 	}
-	return true, nil
+	return true, node, nil
 }
 
 func (s *Store) PruneOldHistory() error {

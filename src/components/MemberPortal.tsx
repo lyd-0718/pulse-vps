@@ -40,6 +40,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 const CLIENT_STORAGE_KEY = "prism_me_client";
+const NORULES_STORAGE_KEY = "prism_me_norules";
 
 export function MemberPortal() {
   const [data, setData] = useState<MeResponse | null>(null);
@@ -62,6 +63,14 @@ export function MemberPortal() {
       // ignore
     }
     return "clash";
+  });
+
+  const [noRules, setNoRules] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(NORULES_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
   });
 
   const [copied, setCopied] = useState(false);
@@ -107,6 +116,18 @@ export function MemberPortal() {
     }
   };
 
+  const toggleNoRules = () => {
+    setNoRules((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(NORULES_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
   const activeClient = useMemo(
     () => SUB_CLIENTS.find((c) => c.key === clientKey) ?? SUB_CLIENTS[0],
     [clientKey],
@@ -114,8 +135,8 @@ export function MemberPortal() {
 
   const subUrl = useMemo(() => {
     if (!data?.authenticated || !data.member?.subToken || !data.subWorkerUrl) return "";
-    return buildSubUrl(data.subWorkerUrl, data.member.subToken, activeClient);
-  }, [data, activeClient]);
+    return buildSubUrl(data.subWorkerUrl, data.member.subToken, activeClient, { noRules });
+  }, [data, activeClient, noRules]);
 
   const importUrl = useMemo(() => {
     if (!subUrl || !activeClient.importUrl || !data?.member) return "";
@@ -350,7 +371,7 @@ export function MemberPortal() {
               <div
                 role="tablist"
                 aria-label="选择代理客户端"
-                className="liquid-segment-track mt-4 grid grid-cols-2 gap-1 rounded-[14px] p-1 sm:grid-cols-4"
+                className="liquid-segment-track mt-4 grid grid-cols-2 gap-1 rounded-[14px] p-1 sm:grid-cols-5"
               >
                 {SUB_CLIENTS.map((c) => {
                   const active = c.key === activeClient.key;
@@ -374,6 +395,37 @@ export function MemberPortal() {
               </div>
 
               <p className="mt-2.5 text-[12px] leading-relaxed text-[#414d61]">{activeClient.hint}</p>
+
+              {activeClient.key !== "share" && (
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-[#0f172a]/[0.035] px-3.5 py-2.5 ring-1 ring-[#0f172a]/[0.06]">
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-semibold text-[#111827]">
+                      仅下发节点（零规则 · 自定义配置）
+                    </div>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#414d61]">
+                      {noRules
+                        ? "已切换为纯净节点池（剔除预设策略组与受限家宽节点），可直接导入自行写覆写，或填入 Clash proxy-providers / Surge policy-path"
+                        : "默认包含公司分流规则（内网直达、国内直连、办公与 AI 自动分流），推荐绝大多数同事保持关闭"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={noRules}
+                    aria-label="仅下发节点（零规则 · 自定义配置）"
+                    onClick={toggleNoRules}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                      noRules ? "bg-[#0058c4]" : "bg-[#0f172a]/20"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                        noRules ? "translate-x-5" : "translate-x-0.5"
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
 
               {/* URL Display + Actions */}
               {subUrl ? (
@@ -458,6 +510,12 @@ export function MemberPortal() {
                     <div className="font-semibold text-[#111827]">电脑端（Clash Verge Rev / Mihomo Party / FlClash）</div>
                     <p className="mt-0.5">
                       点击上方「一键导入 Clash」自动唤起客户端；或复制订阅地址，在客户端「订阅 / Profiles」页面粘贴并更新，然后开启「系统代理」或「TUN 模式」即可。
+                    </p>
+                  </div>
+                  <div>
+                    <div className="font-semibold text-[#111827]">macOS / iOS（Surge）</div>
+                    <p className="mt-0.5">
+                      需使用 Surge Mac ≥ 6.4.3 或 Surge iOS ≥ 5.17（Surge 6）以支持 AnyTLS 协议。切换到「Surge」标签后可直接点击「一键导入 Surge」或扫码导入；如自建规则，可开启「仅下发节点」后在本地配置里用 <code className="rounded bg-[#0f172a]/[0.06] px-1 py-0.5 font-mono text-[11.5px]">policy-path</code> 引用。
                     </p>
                   </div>
                   <div>

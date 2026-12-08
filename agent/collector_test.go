@@ -94,6 +94,42 @@ func TestRunProbesTCPAndHTTP(t *testing.T) {
 	}
 }
 
+func TestParseSockstatTCPCount(t *testing.T) {
+	s4 := `sockets: used 673
+TCP: inuse 543 orphan 6 tw 224 alloc 546 mem 156
+UDP: inuse 18 mem 0
+`
+	s6 := `TCP6: inuse 3
+UDP6: inuse 2
+`
+	cnt, ok := parseSockstatTCPCount(s4, s6)
+	if !ok || cnt != 770 {
+		t.Fatalf("expected (770, true), got (%d, %v)", cnt, ok)
+	}
+
+	cntNoV6, okNoV6 := parseSockstatTCPCount(s4, "")
+	if !okNoV6 || cntNoV6 != 767 {
+		t.Fatalf("expected (767, true) without sockstat6, got (%d, %v)", cntNoV6, okNoV6)
+	}
+
+	if _, badOk := parseSockstatTCPCount("UDP: inuse 5\n", ""); badOk {
+		t.Fatalf("expected malformed/missing TCP line to return false")
+	}
+}
+
+func TestIsAllDigits(t *testing.T) {
+	for _, valid := range []string{"1", "42", "98765"} {
+		if !isAllDigits(valid) {
+			t.Fatalf("expected %q to be all digits", valid)
+		}
+	}
+	for _, invalid := range []string{"", "self", "12a", "net", "."} {
+		if isAllDigits(invalid) {
+			t.Fatalf("expected %q not to be all digits", invalid)
+		}
+	}
+}
+
 func TestCollectorCollect(t *testing.T) {
 	c := NewCollector("/nonexistent/docker.sock", "")
 	time.Sleep(150 * time.Millisecond)

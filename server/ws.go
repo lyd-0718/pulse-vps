@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,7 +39,12 @@ func NewWSHub(store *Store, auth *AuthManager) *WSHub {
 			WriteBufferSize:   16 * 1024,
 			EnableCompression: true,
 			CheckOrigin: func(r *http.Request) bool {
-				return true
+				origin := strings.TrimSpace(r.Header.Get("Origin"))
+				if origin == "" {
+					return true
+				}
+				u, err := url.Parse(origin)
+				return err == nil && strings.EqualFold(u.Host, r.Host)
 			},
 		},
 	}
@@ -152,11 +159,8 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		send:          make(chan *websocket.PreparedMessage, 8),
 	}
 
-	h.mu.Lock()
-	h.clients[client] = struct{}{}
-	h.mu.Unlock()
-
-	// Send immediate bootstrap snapshot on connect
+	// Build and enqueue the initial bootstrap snapshot BEFORE registering client in h.clients,
+	// so DisconnectAll/DisconnectUnauthenticated can never close client.send concurrently.
 	if data, err := h.store.BuildBootstrap(authenticated); err == nil {
 		if msg, err := json.Marshal(struct {
 			Type string            `json:"type"`
@@ -167,6 +171,10 @@ func (h *WSHub) ServeWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+
+	h.mu.Lock()
+	h.clients[client] = struct{}{}
+	h.mu.Unlock()
 
 	// Writer goroutine
 	go func() {

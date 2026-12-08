@@ -572,6 +572,7 @@ func (srv *Server) routes() http.Handler {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
+		srv.store.InvalidateProbeCache()
 		srv.hub.TriggerBroadcast()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
 	})
@@ -585,6 +586,7 @@ func (srv *Server) routes() http.Handler {
 		_, _ = srv.store.db.Exec("DELETE FROM edge_probe_history WHERE target_id = ?", id)
 		_, _ = srv.store.db.Exec("DELETE FROM probe_targets WHERE id = ?", id)
 		_, _ = srv.store.db.Exec("DELETE FROM alert_state WHERE key = ?", "edge:"+id)
+		srv.store.InvalidateProbeCache()
 		srv.hub.TriggerBroadcast()
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})
@@ -723,12 +725,12 @@ func (srv *Server) routes() http.Handler {
 			return
 		}
 		tokenHash := HashToken(rawToken)
-		found, err := srv.store.HandleAgentReportByToken(tokenHash, payload, ClientIPFromRequest(r))
+		node, err := srv.store.HandleAgentReportByTokenWithNode(tokenHash, payload, ClientIPFromRequest(r))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		if !found {
+		if node == nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid node token"})
 			return
 		}
@@ -740,10 +742,8 @@ func (srv *Server) routes() http.Handler {
 			"probeTargets": targets,
 		}
 		if srv.proxySync != nil {
-			if node, err := srv.store.GetNodeByTokenHash(tokenHash); err == nil && node != nil {
-				if hash, _ := srv.proxySync.EffectiveHashForNode(node); hash != "" {
-					resp["proxySyncHash"] = hash
-				}
+			if hash, _ := srv.proxySync.EffectiveHashForNode(node); hash != "" {
+				resp["proxySyncHash"] = hash
 			}
 		}
 		writeJSON(w, http.StatusOK, resp)

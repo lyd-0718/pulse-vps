@@ -23,7 +23,7 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
-const AgentVersion = "1.2.1"
+const AgentVersion = "1.2.2"
 
 type Collector struct {
 	mu               sync.Mutex
@@ -40,6 +40,7 @@ type Collector struct {
 	lastDockerAt     time.Time
 	cachedIP         string
 	lastIPAt         time.Time
+	ipClient         *http.Client
 	staticLoaded     bool
 	cachedOS         string
 	cachedArch       string
@@ -66,6 +67,7 @@ func NewCollector(dockerSock string, preferredIface string) *Collector {
 		netIface:   iface,
 		bootID:     bootID,
 		runID:      hex.EncodeToString(rnd[:]),
+		ipClient:   &http.Client{Timeout: 2 * time.Second},
 	}
 	// Prime CPU percent and network baseline counters.
 	_, _ = cpu.Percent(0, false)
@@ -177,6 +179,89 @@ func readPhysicalNetBytes(ctx context.Context, targetIface string) (uint64, uint
 	return rx, tx, true
 }
 
+func parseSockstatTCPCount(sockstat4, sockstat6 string) (int, bool) {
+	var inuse4, tw4 int
+	found4 := false
+	for _, line := range strings.Split(sockstat4, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 3 && fields[0] == "TCP:" {
+			for i := 1; i+1 < len(fields); i += 2 {
+				val, err := strconv.Atoi(fields[i+1])
+				if err != nil || val < 0 {
+					continue
+				}
+				switch fields[i] {
+				case "inuse":
+					inuse4 = val
+					found4 = true
+				case "tw":
+					tw4 = val
+				}
+			}
+			break
+		}
+	}
+	if !found4 {
+		return 0, false
+	}
+	var inuse6 int
+	for _, line := range strings.Split(sockstat6, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 3 && fields[0] == "TCP6:" {
+			for i := 1; i+1 < len(fields); i += 2 {
+				if fields[i] == "inuse" {
+					if val, err := strconv.Atoi(fields[i+1]); err == nil && val >= 0 {
+						inuse6 = val
+					}
+					break
+				}
+			}
+			break
+		}
+	}
+	return inuse4 + tw4 + inuse6, true
+}
+
+func readLinuxTCPConnCount() (int, bool) {
+	b4, err := os.ReadFile("/proc/net/sockstat")
+	if err != nil {
+		return 0, false
+	}
+	b6, _ := os.ReadFile("/proc/net/sockstat6")
+	return parseSockstatTCPCount(string(b4), string(b6))
+}
+
+func isAllDigits(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		if name[i] < '0' || name[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func readLinuxProcCount() (int, bool) {
+	f, err := os.Open("/proc")
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	names, err := f.Readdirnames(-1)
+	if err != nil {
+		return 0, false
+	}
+	cnt := 0
+	for _, name := range names {
+		if isAllDigits(name) {
+			cnt++
+		}
+	}
+	return cnt, true
+}
+
 func (c *Collector) resolvePublicIP() string {
 	c.mu.Lock()
 	if time.Since(c.lastIPAt) < 10*time.Minute && c.cachedIP != "" {
@@ -184,9 +269,12 @@ func (c *Collector) resolvePublicIP() string {
 		c.mu.Unlock()
 		return ip
 	}
+	client := c.ipClient
 	c.mu.Unlock()
 
-	client := &http.Client{Timeout: 2 * time.Second}
+	if client == nil {
+		client = &http.Client{Timeout: 2 * time.Second}
+	}
 	for _, endpoint := range []string{"https://api4.ipify.org", "https://ipv4.icanhazip.com"} {
 		resp, err := client.Get(endpoint)
 		if err != nil {
@@ -296,11 +384,24 @@ func (c *Collector) Collect(ctx context.Context, probes []NodeProbeResult) Agent
 		payload.DiskUsed = du.Used
 	}
 
-	if pids, err := process.PidsWithContext(ctx); err == nil {
-		payload.ProcCount = len(pids)
-	}
-	if conns, err := gnet.ConnectionsWithContext(ctx, "tcp"); err == nil {
-		payload.TCPConns = len(conns)
+	if runtime.GOOS == "linux" {
+		if cnt, ok := readLinuxProcCount(); ok {
+			payload.ProcCount = cnt
+		} else if pids, err := process.PidsWithContext(ctx); err == nil {
+			payload.ProcCount = len(pids)
+		}
+		if cnt, ok := readLinuxTCPConnCount(); ok {
+			payload.TCPConns = cnt
+		} else if conns, err := gnet.ConnectionsWithContext(ctx, "tcp"); err == nil {
+			payload.TCPConns = len(conns)
+		}
+	} else {
+		if pids, err := process.PidsWithContext(ctx); err == nil {
+			payload.ProcCount = len(pids)
+		}
+		if conns, err := gnet.ConnectionsWithContext(ctx, "tcp"); err == nil {
+			payload.TCPConns = len(conns)
+		}
 	}
 
 	now := time.Now()

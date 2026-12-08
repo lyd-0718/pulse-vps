@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Eye,
@@ -38,8 +38,6 @@ import { isNodeWarning } from "./lib/insights";
 import { ConfirmDialog, type ConfirmDialogState } from "./components/AccessibleModal";
 import { AmbientShader } from "./components/AmbientShader";
 import { BrandMark } from "./components/BrandMark";
-import { BillingView } from "./components/BillingView";
-import { ContainersView } from "./components/ContainersView";
 import { GlassSelect } from "./components/GlassSelect";
 import {
   InstallCommandModal,
@@ -48,14 +46,17 @@ import {
   ProbeModal,
 } from "./components/Modals";
 import { NodeCard } from "./components/NodeCard";
-import { NodeDetailPage } from "./components/NodeDetailPage";
-import { ProbesView } from "./components/ProbesView";
-import { RulesEmbedView } from "./components/RulesEmbedView";
-import { SettingsPage } from "./components/SettingsPage";
 import { Sidebar, type TabId } from "./components/Sidebar";
-import { TeamView } from "./components/TeamView";
 import { LeafSegmentedControl } from "./components/ui-moments/LeafSegmentedControl";
 import { RollingNumber } from "./components/ui-moments/RollingNumber";
+
+const BillingView = lazy(() => import("./components/BillingView").then((m) => ({ default: m.BillingView })));
+const ContainersView = lazy(() => import("./components/ContainersView").then((m) => ({ default: m.ContainersView })));
+const NodeDetailPage = lazy(() => import("./components/NodeDetailPage").then((m) => ({ default: m.NodeDetailPage })));
+const ProbesView = lazy(() => import("./components/ProbesView").then((m) => ({ default: m.ProbesView })));
+const RulesEmbedView = lazy(() => import("./components/RulesEmbedView").then((m) => ({ default: m.RulesEmbedView })));
+const SettingsPage = lazy(() => import("./components/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const TeamView = lazy(() => import("./components/TeamView").then((m) => ({ default: m.TeamView })));
 
 type StatusFilter = "all" | "online" | "warn" | "offline";
 
@@ -363,7 +364,7 @@ export function App() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(id);
     };
-  }, [wsConnected, canStreamLive, loadLive]);
+  }, [wsConnected, wsPaused, canStreamLive, loadLive]);
 
   // Global keyboard shortcuts (1-4 switch views, / focus search, r refresh)
   useEffect(() => {
@@ -939,24 +940,32 @@ export function App() {
               立即登录
             </button>
           </div>
-        ) : selectedNode ? (
-          <NodeDetailPage
-            node={selectedNode}
-            availability={availability}
-            now={activeData.serverTime || Date.now()}
-            authenticated={activeData.authenticated}
-            speedUnit={speedUnit}
-            onToggleSpeedUnit={toggleSpeedUnit}
-            onEdit={(n) => {
-              setEditingNode(n);
-              setNodeFormOpen(true);
-            }}
-            onInstallCmd={(n) => setInstallModal({ node: n, rawToken: null })}
-            onDelete={requestDeleteNode}
-          />
         ) : (
-          <>
-            {tab === "overview" && (
+          <Suspense
+            fallback={
+              <div className="flex min-h-[40vh] items-center justify-center text-[13px] font-medium text-[#3d4350]">
+                正在加载模块…
+              </div>
+            }
+          >
+            {selectedNode ? (
+              <NodeDetailPage
+                node={selectedNode}
+                availability={availability}
+                now={activeData.serverTime || Date.now()}
+                authenticated={activeData.authenticated}
+                speedUnit={speedUnit}
+                onToggleSpeedUnit={toggleSpeedUnit}
+                onEdit={(n) => {
+                  setEditingNode(n);
+                  setNodeFormOpen(true);
+                }}
+                onInstallCmd={(n) => setInstallModal({ node: n, rawToken: null })}
+                onDelete={requestDeleteNode}
+              />
+            ) : (
+              <>
+                {tab === "overview" && (
               <>
                 {/* Compact command bar: a one-line fleet status strip on top, the filter controls below, one glass object */}
                 {/* z-20 lifts this panel's stacking context above the cards so the region dropdown paints over them */}
@@ -1318,7 +1327,9 @@ export function App() {
                 onOpenLogin={() => setLoginOpen(true)}
               />
             )}
-          </>
+              </>
+            )}
+          </Suspense>
         )}
         </main>
       </div>
