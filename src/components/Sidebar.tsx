@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -16,7 +16,9 @@ import {
   X,
 } from "lucide-react";
 import type { NodeDto, QuickLink } from "../../shared/types";
+import { GlassCard, followGlass } from "@/components/liquid-glass";
 import { daysUntil } from "../lib/format";
+import { DASHBOARD_RAIL_OPTICS } from "../lib/glassOptics";
 import { isNodeWarning } from "../lib/insights";
 import { AccessibleModal } from "./AccessibleModal";
 import { BrandMark } from "./BrandMark";
@@ -94,6 +96,18 @@ export function Sidebar({
   onLogout,
   onAddNode,
 }: SidebarProps) {
+  const railAsideRef = useRef<HTMLElement | null>(null);
+  const firstCollapseRenderRef = useRef(true);
+  useEffect(() => {
+    if (firstCollapseRenderRef.current) {
+      firstCollapseRenderRef.current = false;
+      return;
+    }
+    if (railAsideRef.current) {
+      followGlass(railAsideRef.current);
+    }
+  }, [collapsed]);
+
   const onlineCount = nodes.filter((n) => n.online).length;
   const runningContainers = nodes.reduce(
     (sum, n) => sum + n.containers.filter((c) => c.state === "running").length,
@@ -121,7 +135,7 @@ export function Sidebar({
   );
 
   const renderInner = (isCompact: boolean, isMobileDrawer: boolean) => (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-hidden rounded-[inherit]">
       {/* Brand Row (vertically aligned with the transparent workspace header outside the rail) */}
       <div
         className={`flex h-[60px] shrink-0 items-center ${
@@ -459,28 +473,36 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop: floating glass rail with breathing room on three sides, so it never forms a corner with the header */}
-      <aside aria-label="后台导航侧边栏" className="z-30 hidden h-full shrink-0 py-3 pl-3 lg:flex">
-        <div
-          className={`liquid-rail flex h-full flex-col overflow-hidden rounded-[22px] transition-[width] duration-200 ease-out ${
+      {/* Desktop: floating WebGL2 Liquid Glass rail with breathing room on three sides */}
+      <aside ref={railAsideRef} aria-label="后台导航侧边栏" className="z-30 hidden h-full shrink-0 py-3 pl-3 lg:flex">
+        <GlassCard
+          tint={0.44}
+          blur={16}
+          optics={DASHBOARD_RAIL_OPTICS}
+          className={`flex h-full flex-col rounded-[24px] transition-[width] duration-200 ease-out ${
             collapsed ? "w-[72px]" : "w-[248px]"
           }`}
         >
           {renderInner(collapsed, false)}
-        </div>
+        </GlassCard>
       </aside>
 
-      {/* Mobile and tablet drawer. The scrim carries no backdrop-filter (variant="nav-drawer"): it would become
-          the drawer's backdrop root and leave the drawer's own blur with nothing behind it to blur. */}
+      {/* Mobile and tablet drawer. The scrim carries no backdrop-filter (variant="nav-drawer"). */}
       <AccessibleModal
         open={mobileOpen}
         onClose={onCloseMobile}
         ariaLabel="移动端导航侧边栏"
         variant="nav-drawer"
       >
-        <aside className="liquid-rail liquid-rail-drawer m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col overflow-hidden rounded-[22px]">
+        <GlassCard
+          role="complementary"
+          tint={0.72}
+          blur={18}
+          optics={DASHBOARD_RAIL_OPTICS}
+          className="m-3 flex h-[calc(100%-24px)] w-[268px] max-w-[82vw] flex-col rounded-[24px]"
+        >
           {renderInner(false, true)}
-        </aside>
+        </GlassCard>
       </AccessibleModal>
     </>
   );

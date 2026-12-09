@@ -40,6 +40,18 @@ import { AmbientShader } from "./components/AmbientShader";
 import { BrandMark } from "./components/BrandMark";
 import { GlassSelect } from "./components/GlassSelect";
 import {
+  GlassBadge,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassCard,
+  GlassTabs,
+  setGlassTempo,
+} from "@/components/liquid-glass";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { GlassToaster, toast as glassToast } from "@/components/liquid-glass/glass-toast";
+import {
   InstallCommandModal,
   LoginModal,
   NodeFormModal,
@@ -49,6 +61,7 @@ import { NodeCard } from "./components/NodeCard";
 import { Sidebar, type TabId } from "./components/Sidebar";
 import { LeafSegmentedControl } from "./components/ui-moments/LeafSegmentedControl";
 import { RollingNumber } from "./components/ui-moments/RollingNumber";
+import { COMMAND_BAR_OPTICS, GATE_CARD_OPTICS, HOST_CARD_OPTICS } from "./lib/glassOptics";
 
 const BillingView = lazy(() => import("./components/BillingView").then((m) => ({ default: m.BillingView })));
 const ContainersView = lazy(() => import("./components/ContainersView").then((m) => ({ default: m.ContainersView })));
@@ -169,10 +182,11 @@ export function App() {
 
   const [availability, setAvailability] = useState<AvailabilityResponse | null>(null);
 
-  const [toast, setToast] = useState<{ text: string; tone: "normal" | "error" } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setGlassTempo("quick");
+  }, []);
 
   const navigateTab = useCallback((nextTab: TabId) => {
     setSelectedNodeId(null);
@@ -209,22 +223,11 @@ export function App() {
   }, []);
 
   const showToast = useCallback((text: string, tone: "normal" | "error" = "normal") => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
+    if (tone === "error") {
+      glassToast.error(text);
+    } else {
+      glassToast.success(text);
     }
-    setToast({ text, tone });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 3000);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
   }, []);
 
   useEffect(() => {
@@ -392,7 +395,7 @@ export function App() {
       else if (e.key === "6" && liveData?.authenticated) navigateTab("rules");
       else if (e.key === "/" && tab === "overview" && !selectedNodeId) {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        (document.getElementById("prism-host-search") as HTMLInputElement | null)?.focus();
       } else if (e.key === "r") {
         loadLive(true);
       }
@@ -688,10 +691,18 @@ export function App() {
     return (
       <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden text-[#1d1d1f]">
         <AmbientShader />
-        <div className="liquid-glass relative z-10 flex items-center gap-3 rounded-full px-5 py-3 text-[13px] font-medium text-[#3d4350]">
-          <RefreshCw className="h-4 w-4 animate-spin text-[#0058c4]" aria-hidden="true" />
+        <GlassCard
+          role="status"
+          aria-label="加载中"
+          tint={0.44}
+          blur={16}
+          optics={GATE_CARD_OPTICS}
+          className="relative z-10 inline-flex items-center gap-3 rounded-full px-5 py-3 text-[13.5px] font-medium text-slate-800"
+        >
+          <BrandMark size={24} />
+          <RefreshCw className="h-4 w-4 animate-spin text-[#0052b8]" aria-hidden="true" />
           <span>正在连接控制台…</span>
-        </div>
+        </GlassCard>
       </div>
     );
   }
@@ -700,65 +711,90 @@ export function App() {
     return (
       <div className="relative flex h-dvh w-full items-center justify-center overflow-hidden px-4 text-[#111827]">
         <AmbientShader />
-        <main className="liquid-glass relative z-10 w-full max-w-[388px] rounded-[20px] p-7 sm:p-8">
+        <GlassToaster side="top" align="end" title="通知" labels={{ less: "收起", clear: "清空" }} />
+        <GlassCard
+          role="main"
+          tint={0.42}
+          blur={16}
+          optics={GATE_CARD_OPTICS}
+          className="relative z-10 w-full max-w-[404px] rounded-[30px] p-7 sm:p-8"
+        >
+          <GlassBadge tint={0.45} className="absolute -top-2.5 right-6 bg-[#2e55ac] text-white" dotColor="#dbeafe">
+            私密访问
+          </GlassBadge>
+
           <div className="flex flex-col items-center text-center">
             <BrandMark size={52} />
-            <h1 className="mt-4 text-[20px] font-semibold tracking-[-0.025em] text-[#111827]">
+            <h1 className="mt-4 text-[21px] font-semibold tracking-[-0.025em] text-slate-900">
               {activeData.settings.siteTitle || "Prism"}
             </h1>
-            <p className="mt-1 text-[13px] text-[#3f4859]">
+            <p className="mt-1.5 text-[13.5px] text-slate-700">
               私密监控控制台 · 请输入管理员密码继续
             </p>
           </div>
 
           <form onSubmit={handleGateLogin} className="mt-6 space-y-3.5">
-            <label className="relative block">
+            <label className="block">
               <span className="sr-only">管理员密码</span>
-              <input
+              <GlassInput
+                size="lg"
                 type={gateShowPwd ? "text" : "password"}
                 autoFocus
                 autoComplete="current-password"
                 value={gatePassword}
-                onChange={(e) => setGatePassword(e.target.value)}
+                onValueChange={(next) => setGatePassword(next)}
+                clearable={false}
                 placeholder="输入管理员密码"
-                className="liquid-input min-h-[44px] w-full rounded-[12px] py-2.5 pr-11 pl-4 text-[15px] sm:text-[14px]"
+                tint={0.62}
+                blur={6}
+                className="w-full"
+                end={
+                  <button
+                    type="button"
+                    onClick={() => setGateShowPwd((v) => !v)}
+                    aria-label={gateShowPwd ? "隐藏密码" : "显示密码"}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-900/[0.06] hover:text-slate-900"
+                  >
+                    {gateShowPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                }
               />
-              <button
-                type="button"
-                onClick={() => setGateShowPwd((v) => !v)}
-                aria-label={gateShowPwd ? "隐藏密码" : "显示密码"}
-                className="absolute top-1/2 right-2.5 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#414d61] transition hover:bg-[#0f172a]/[0.05] hover:text-[#111827]"
-              >
-                {gateShowPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
             </label>
 
             {gateError && (
-              <div role="alert" className="rounded-[10px] bg-[#dc2626]/10 px-3.5 py-2 text-[12.5px] font-medium text-[#b91c1c]">
+              <div
+                role="alert"
+                className="rounded-2xl border border-rose-600/20 bg-rose-50/90 px-3.5 py-2 text-[12.5px] font-medium text-rose-800"
+              >
                 {gateError}
               </div>
             )}
 
-            <button
+            <GlassButton
               type="submit"
+              material="clear"
+              tint={0.44}
+              size="lg"
               disabled={gateBusy || !gatePassword.trim()}
-              className="liquid-btn-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-medium disabled:opacity-50"
+              icon={<Lock className="text-[#2e55ac]" />}
+              iconPosition="start"
+              className="w-full text-slate-900"
             >
               {gateBusy ? "正在验证…" : "解锁控制台"}
-            </button>
+            </GlassButton>
           </form>
 
-          <p className="mt-5 text-center text-[11.5px] text-[#414d61]">
+          <p className="mt-5 text-center text-[11.5px] text-slate-600">
             独立自托管 · 会话令牌加密保护
           </p>
 
-          <div className="mt-4 border-t border-[#0f172a]/[0.07] pt-3.5 text-center text-[12px] text-[#414d61]">
+          <div className="mt-4 border-t border-white/50 pt-3.5 text-center text-[12px] text-slate-700">
             公司员工自助领取 VPN 订阅？{" "}
-            <a href="/me" className="font-medium text-[#0058c4] transition hover:underline">
+            <a href="/me" className="font-medium text-[#0052b8] underline-offset-4 transition hover:underline">
               前往 /me 使用 Lark 登录 →
             </a>
           </div>
-        </main>
+        </GlassCard>
       </div>
     );
   }
@@ -798,25 +834,30 @@ export function App() {
         {/* Transparent workspace header: title sits straight on the canvas, no bar to meet the rail */}
         <header className="z-20 flex h-[72px] shrink-0 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
+            <GlassButton
+              material="clear"
+              tint={0.48}
+              size="sm"
               onClick={() => setMobileNavOpen(true)}
               aria-label="打开导航菜单"
-              className="ink-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition hover:bg-white/35 hover:text-[#111827] lg:hidden"
+              className="h-9! w-9! px-0! lg:hidden"
             >
-              <Menu className="h-4.5 w-4.5" />
-            </button>
+              <Menu className="h-4 w-4" />
+            </GlassButton>
 
             {selectedNode ? (
               <div className="flex min-w-0 items-center gap-2">
-                <button
-                  type="button"
+                <GlassButton
+                  material="clear"
+                  tint={0.48}
+                  size="sm"
                   onClick={() => navigateTab(tab)}
-                  className="ink-2 inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-medium transition hover:bg-white/35 hover:text-[#111827]"
+                  icon={<ArrowLeft />}
+                  iconPosition="start"
+                  className="px-3! text-[12.5px]!"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{TAB_TITLES[tab]}</span>
-                </button>
+                </GlassButton>
                 <span aria-hidden="true" className="ink-3 opacity-60">/</span>
                 <span aria-hidden="true" className="text-[16px] leading-none">{selectedNode.flag || "🌐"}</span>
                 <h1 className="truncate text-[18px] font-semibold tracking-[-0.02em] text-[#1d1d1f] sm:text-[19px]">
@@ -856,43 +897,61 @@ export function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {!(tab === "team" || tab === "rules") && (
-              <button
-                type="button"
-                onClick={() => loadLive(true)}
-                disabled={refreshingLive}
-                aria-label="手动刷新实时数据"
-                title="手动刷新实时数据 (快捷键 R)"
-                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium disabled:opacity-50"
+            {!(tab === "team" || tab === "rules") ? (
+              <GlassButtonGroup
+                size="md"
+                material="clear"
+                tint={0.48}
+                aria-label="控制台快捷操作"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshingLive ? "animate-spin text-[#0058c4]" : "opacity-75"}`} />
-                <span className="hidden sm:inline">刷新</span>
-              </button>
-            )}
-
-            {isAuthenticatedLive ? (
-              !(tab === "team" || tab === "rules") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingNode(null);
-                    setNodeFormOpen(true);
-                  }}
-                  className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium"
+                <GlassButtonGroupItem
+                  onClick={() => loadLive(true)}
+                  disabled={refreshingLive}
+                  aria-label="手动刷新实时数据"
+                  title="手动刷新实时数据 (快捷键 R)"
+                  className="text-[13px] font-medium text-slate-900"
                 >
-                  <Plus className="h-3.5 w-3.5 opacity-75" />
-                  <span>添加主机</span>
-                </button>
-              )
+                  <RefreshCw className={refreshingLive ? "animate-spin text-[#0052b8]" : "opacity-80"} aria-hidden="true" />
+                  <span className="hidden sm:inline">刷新</span>
+                </GlassButtonGroupItem>
+
+                <GlassButtonGroupSeparator />
+
+                {isAuthenticatedLive ? (
+                  <GlassButtonGroupItem
+                    onClick={() => {
+                      setEditingNode(null);
+                      setNodeFormOpen(true);
+                    }}
+                    className="text-[13px] font-semibold text-slate-900"
+                  >
+                    <Plus className="text-[#0052b8]" aria-hidden="true" />
+                    <span>添加主机</span>
+                  </GlassButtonGroupItem>
+                ) : (
+                  <GlassButtonGroupItem
+                    onClick={() => setLoginOpen(true)}
+                    className="text-[13px] font-semibold text-[#0052b8]"
+                  >
+                    <Lock aria-hidden="true" />
+                    <span>登录</span>
+                  </GlassButtonGroupItem>
+                )}
+              </GlassButtonGroup>
             ) : (
-              <button
-                type="button"
-                onClick={() => setLoginOpen(true)}
-                className="liquid-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold text-[#0058c4]"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>登录</span>
-              </button>
+              !isAuthenticatedLive && (
+                <GlassButton
+                  material="clear"
+                  tint={0.48}
+                  size="md"
+                  onClick={() => setLoginOpen(true)}
+                  icon={<Lock />}
+                  iconPosition="start"
+                  className="text-[#0052b8]"
+                >
+                  登录
+                </GlassButton>
+              )
             )}
           </div>
         </header>
@@ -912,34 +971,48 @@ export function App() {
           }
         >
         {liveError && (
-          <div
+          <GlassCard
             role="alert"
-            className="liquid-glass flex flex-wrap items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-[13px] text-[#c41e14]"
+            tint={0.5}
+            blur={16}
+            optics={COMMAND_BAR_OPTICS}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-[13px] font-medium text-[#b91c1c]"
           >
             <span>无法连接监控后端（{liveError}）</span>
-            <button
-              type="button"
+            <GlassButton
+              material="clear"
+              tint={0.5}
+              size="sm"
               onClick={() => loadLive(true)}
-              className="liquid-btn min-h-[36px] rounded-full px-3.5 text-[12px] font-medium"
+              className="text-slate-900"
             >
               重试连接
-            </button>
-          </div>
+            </GlassButton>
+          </GlassCard>
         )}
 
         {activeData.requiresAuth ? (
-          <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
-            <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
-            <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">已开启私密访问</h2>
-            <p className="mt-1 text-[13px] text-[#3d4350]">请登录管理员账号查看主机监控与账单信息。</p>
-            <button
-              type="button"
-              onClick={() => setLoginOpen(true)}
-              className="liquid-btn-primary mt-5 min-h-[44px] rounded-full px-6 text-[13.5px] font-medium"
-            >
-              立即登录
-            </button>
-          </div>
+          <GlassCard
+            tint={0.44}
+            blur={16}
+            optics={GATE_CARD_OPTICS}
+            className="mx-auto my-12 max-w-md rounded-[28px] p-8 text-center"
+          >
+            <Lock className="mx-auto h-7 w-7 text-[#0052b8]" />
+            <h2 className="mt-3 text-[17px] font-semibold text-slate-900">已开启私密访问</h2>
+            <p className="mt-1 text-[13px] text-slate-700">请登录管理员账号查看主机监控与账单信息。</p>
+            <div className="mt-5 flex justify-center">
+              <GlassButton
+                material="clear"
+                tint={0.46}
+                size="md"
+                onClick={() => setLoginOpen(true)}
+                className="text-slate-900"
+              >
+                立即登录
+              </GlassButton>
+            </div>
+          </GlassCard>
         ) : (
           <Suspense
             fallback={
@@ -967,10 +1040,16 @@ export function App() {
               <>
                 {tab === "overview" && (
               <>
-                {/* Compact command bar: a one-line fleet status strip on top, the filter controls below, one glass object */}
-                {/* z-20 lifts this panel's stacking context above the cards so the region dropdown paints over them */}
-                <section className="liquid-glass relative z-20 rounded-[16px] px-3.5 pt-3 pb-3 sm:px-4" aria-label="舰队状态与筛选">
-                  <div className="flex flex-wrap items-center gap-x-7 gap-y-1.5 px-0.5 pb-3 text-[12.5px]">
+                {/* Sculpted Liquid Glass command bar: one-line fleet status strip on top, unified 40px Liquid Glass controls below */}
+                <GlassCard
+                  role="region"
+                  aria-label="舰队状态与筛选"
+                  tint={0.42}
+                  blur={16}
+                  optics={COMMAND_BAR_OPTICS}
+                  className="relative z-20 rounded-[24px] px-4 py-3.5 sm:px-5"
+                >
+                  <div className="mb-3 flex flex-wrap items-center gap-x-7 gap-y-1.5 border-b border-slate-900/[0.06] px-0.5 pb-3 text-[12.5px]">
                     <div className="flex items-baseline gap-1.5 whitespace-nowrap">
                       <span className="font-medium text-[#414d61]">节点</span>
                       <span className="apple-nums text-[14px] font-semibold text-[#111827]">
@@ -983,14 +1062,14 @@ export function App() {
 
                     <div className="flex items-baseline gap-2 whitespace-nowrap">
                       <span className="font-medium text-[#414d61]">带宽</span>
-                      <span className="font-mono-num text-[13.5px] font-semibold text-[#0058c4]">↓ {formatRate(totalRxSpeed, speedUnit)}</span>
+                      <span className="font-mono-num text-[13.5px] font-semibold text-[#0052b8]">↓ {formatRate(totalRxSpeed, speedUnit)}</span>
                       <span className="font-mono-num text-[13.5px] font-semibold text-[#156230]">↑ {formatRate(totalTxSpeed, speedUnit)}</span>
                       <button
                         type="button"
                         onClick={toggleSpeedUnit}
                         aria-label={`切换速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "MB/s"}`}
                         title="点击全局切换 MB/s 与 Mbps"
-                        className="inline-flex h-5 items-center self-center rounded-[6px] bg-[#0f172a]/[0.06] px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] transition hover:bg-[#0f172a]/[0.10]"
+                        className="inline-flex h-5 items-center self-center rounded-[7px] bg-white/55 px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] ring-1 ring-white/75 transition hover:bg-white/80"
                       >
                         {speedUnit === "bits" ? "bps" : "B/s"}
                       </button>
@@ -1023,7 +1102,7 @@ export function App() {
                         onClick={() => setCurrencyOverride(CURRENCY_CYCLE[displayCurrency])}
                         aria-label={`切换结算货币，当前 ${displayCurrency}`}
                         title="点击切换 CNY / USD / EUR"
-                        className="inline-flex h-5 items-center self-center rounded-[6px] bg-[#0f172a]/[0.06] px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] transition hover:bg-[#0f172a]/[0.10]"
+                        className="inline-flex h-5 items-center self-center rounded-[7px] bg-white/55 px-1.5 font-mono-num text-[10.5px] font-semibold text-[#334155] ring-1 ring-white/75 transition hover:bg-white/80"
                       >
                         {displayCurrency}
                       </button>
@@ -1035,27 +1114,30 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Filters: same-height tonal insets; on phones the view toggle sits on the filter row, not floating between rows */}
-                  <div className="flex flex-wrap items-end justify-between gap-2.5 sm:items-center">
-                  <div className="flex flex-1 flex-wrap items-center gap-2">
-                    <div className="relative w-full sm:w-auto">
-                      <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#434a59]" />
-                      <input
-                        ref={searchInputRef}
-                        type="text"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        aria-label="搜索主机、地区或 IP"
-                        placeholder="搜索主机、地区或 IP"
-                        className="liquid-input min-h-[42px] w-full rounded-full py-1.5 pr-4 pl-9 text-[15px] sm:min-h-[36px] sm:w-64 sm:text-[13px]"
-                      />
-                    </div>
+                  {/* Unified 40px Liquid Glass filter row: GlassInput (droplet clear), GlassTabs (magnifying lens), GlassSelect (liquid popup) */}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <GlassInput
+                      id="prism-host-search"
+                      size="md"
+                      type="text"
+                      value={search}
+                      onValueChange={(next) => setSearch(next)}
+                      start={<Search aria-hidden="true" />}
+                      clearable
+                      clearLabel="清除搜索"
+                      aria-label="搜索主机、地区或 IP"
+                      placeholder="搜索主机、地区或 IP"
+                      tint={0.6}
+                      blur={6}
+                      className="w-full sm:w-64"
+                    />
 
                     <LeafSegmentedControl
                       options={STATUS_OPTIONS}
                       value={statusFilter}
                       onChange={setStatusFilter}
                       ariaLabel="状态筛选"
+                      size="md"
                     />
 
                     {regions.length > 1 && (
@@ -1069,69 +1151,63 @@ export function App() {
                         ]}
                       />
                     )}
-                  </div>
 
-                  <div role="group" aria-label="视图切换" className="liquid-segment-track inline-flex items-center rounded-full p-0.5">
-                    <button
-                      type="button"
-                      aria-label="卡片视图"
-                      aria-pressed={viewMode === "grid"}
-                      onClick={() => setViewMode("grid")}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition sm:h-8 sm:w-8 ${
-                        viewMode === "grid" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#3d4350] hover:text-[#1d1d1f]"
-                      }`}
-                      title="卡片视图"
-                    >
-                      <LayoutGrid className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="列表视图"
-                      aria-pressed={viewMode === "table"}
-                      onClick={() => setViewMode("table")}
-                      className={`flex h-9 w-9 items-center justify-center rounded-full transition sm:h-8 sm:w-8 ${
-                        viewMode === "table" ? "liquid-segment-thumb text-[#1d1d1f]" : "text-[#3d4350] hover:text-[#1d1d1f]"
-                      }`}
-                      title="列表视图"
-                    >
-                      <List className="h-4 w-4" />
-                    </button>
+                    <GlassTabs<"grid" | "table">
+                      aria-label="视图切换"
+                      size="md"
+                      value={viewMode}
+                      onValueChange={setViewMode}
+                      highlightClassName="bg-white/95 shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+                      className="ml-auto bg-slate-900/[0.065] [&_button:not([aria-checked='true'])]:text-slate-700 [&_button:not([aria-checked='true'])]:hover:text-slate-950"
+                      options={[
+                        { value: "grid", label: "", icon: <LayoutGrid aria-hidden="true" />, "aria-label": "卡片视图" },
+                        { value: "table", label: "", icon: <List aria-hidden="true" />, "aria-label": "列表视图" },
+                      ]}
+                    />
                   </div>
-                  </div>
-                </section>
+                </GlassCard>
 
                 {filteredNodes.length === 0 ? (
-                  <div className="liquid-glass rounded-[16px] p-10 text-center">
-                    <h2 className="text-[16px] font-semibold text-[#1d1d1f]">
+                  <GlassCard
+                    tint={0.44}
+                    blur={16}
+                    optics={HOST_CARD_OPTICS}
+                    className="rounded-[24px] p-10 text-center"
+                  >
+                    <h2 className="text-[16px] font-semibold text-slate-900">
                       {activeData.nodes.length === 0 ? "暂无已接入主机" : "没有匹配的主机"}
                     </h2>
-                    <p className="mt-1.5 text-[13px] text-[#3d4350]">
+                    <p className="mt-1.5 text-[13px] text-slate-700">
                       {activeData.nodes.length === 0
                         ? "登录后添加第一台 VPS 并部署 Go Agent，即可开始实时监控。"
                         : "当前搜索词或状态筛选下没有结果。"}
                     </p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                       {activeData.nodes.length === 0 ? (
-                        <button
-                          type="button"
+                        <GlassButton
+                          material="clear"
+                          tint={0.46}
+                          size="md"
                           onClick={() =>
                             activeData.authenticated ? (setEditingNode(null), setNodeFormOpen(true)) : setLoginOpen(true)
                           }
-                          className="liquid-btn-primary min-h-[42px] rounded-full px-5 text-[13px] font-medium"
+                          className="text-slate-900"
                         >
                           {activeData.authenticated ? "添加主机" : "登录并添加主机"}
-                        </button>
+                        </GlassButton>
                       ) : hasOverviewFilters ? (
-                        <button
-                          type="button"
+                        <GlassButton
+                          material="clear"
+                          tint={0.46}
+                          size="md"
                           onClick={resetOverviewFilters}
-                          className="liquid-btn min-h-[42px] rounded-full px-5 text-[13px] font-medium"
+                          className="text-slate-900"
                         >
                           重置筛选
-                        </button>
+                        </GlassButton>
                       ) : null}
                     </div>
-                  </div>
+                  </GlassCard>
                 ) : viewMode === "grid" ? (
                   <div
                     className={`grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 ${
@@ -1150,94 +1226,101 @@ export function App() {
                     ))}
                   </div>
                 ) : (
-                  <div className="liquid-glass overflow-x-auto rounded-[16px] p-3">
-                    <table className="w-full text-left text-[12.5px]">
-                      <thead className="bg-[#0f172a]/[0.028] text-[12px] text-[#414d61]">
-                        <tr>
-                          <th className="rounded-l-[10px] px-4 py-2.5 font-medium">主机</th>
-                          <th className="px-4 py-2.5 font-medium">状态</th>
-                          <th className="px-4 py-2.5 text-right font-medium">CPU</th>
-                          <th className="px-4 py-2.5 text-right font-medium">内存</th>
-                          <th className="px-4 py-2.5 text-right font-medium">磁盘</th>
-                          <th className="px-4 py-2.5 text-right font-medium">下行 / 上行</th>
-                          <th className="px-4 py-2.5 text-right font-medium">月流量</th>
-                          <th className="rounded-r-[10px] px-4 py-2.5 text-right font-medium">运行</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredNodes.map((n) => {
-                          const memPct = n.memTotal > 0 ? (n.memUsed / n.memTotal) * 100 : 0;
-                          const diskPct = n.diskTotal > 0 ? (n.diskUsed / n.diskTotal) * 100 : 0;
-                          const unitBase = n.trafficUnitBase === 1000 ? 1000 : 1024;
-                          const warn = isNodeWarning(n);
-                          const dotColor = !n.online ? "#FF3B30" : warn ? "#FF9500" : "#34C759";
-                          const stateLabel = !n.online
-                            ? `离线 (${formatRelativeTime(n.lastSeenAt)})`
-                            : warn
-                              ? n.cpuUsage >= 85
-                                ? "高负载"
-                                : memPct >= 90
-                                  ? "内存预警"
-                                  : diskPct >= 90
-                                    ? "磁盘预警"
-                                    : "配额预警"
-                              : "在线";
-                          return (
-                            <tr
-                              key={n.id}
-                              tabIndex={0}
-                              role="link"
-                              aria-label={`查看主机 ${n.name} 详情`}
-                              onClick={() => openNodePage(n.id)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  openNodePage(n.id);
-                                }
-                              }}
-                              className="cursor-pointer transition even:bg-[#0f172a]/[0.018] hover:bg-[#007AFF]/[0.045] focus-visible:bg-[#007AFF]/[0.06]"
-                            >
-                              <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#1d1d1f]">
-                                <span aria-hidden="true">{n.flag} </span>
-                                {n.name}
-                                {n.ip && (
-                                  <span className="ml-2 font-mono-num text-[11.5px] font-normal text-[#434a59]">{n.ip}</span>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3.5">
-                                <span
-                                  className={`inline-flex items-center gap-1.5 text-[12px] ${
-                                    !n.online ? "font-medium text-[#c41e14]" : warn ? "font-semibold text-[#9a4500]" : "text-[#1d1d1f]"
-                                  }`}
-                                >
-                                  <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: dotColor }} />
-                                  {stateLabel}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono-num">
-                                {n.online ? `${n.cpuUsage.toFixed(1)}%` : "—"}
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono-num">
-                                {n.online ? `${memPct.toFixed(0)}%` : "—"}
-                              </td>
-                              <td className="px-4 py-3.5 text-right font-mono-num">
-                                {n.online && n.diskTotal > 0 ? `${diskPct.toFixed(0)}%` : "—"}
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
-                                ↓ {formatRate(n.netRxSpeed, speedUnit)} · ↑ {formatRate(n.netTxSpeed, speedUnit)}
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right apple-nums text-[#3d4350]">
-                                {formatBytes(n.trafficUsedBytes, 1, unitBase)} / {n.trafficLimitGb} GB
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
-                                {n.online ? formatUptime(n.uptime) : "—"}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                  <GlassCard
+                    tint={0.44}
+                    blur={16}
+                    optics={HOST_CARD_OPTICS}
+                    className="rounded-[24px] p-3"
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[12.5px]">
+                        <thead className="bg-white/40 text-[12px] text-[#414d61]">
+                          <tr>
+                            <th className="rounded-l-[12px] px-4 py-2.5 font-medium">主机</th>
+                            <th className="px-4 py-2.5 font-medium">状态</th>
+                            <th className="px-4 py-2.5 text-right font-medium">CPU</th>
+                            <th className="px-4 py-2.5 text-right font-medium">内存</th>
+                            <th className="px-4 py-2.5 text-right font-medium">磁盘</th>
+                            <th className="px-4 py-2.5 text-right font-medium">下行 / 上行</th>
+                            <th className="px-4 py-2.5 text-right font-medium">月流量</th>
+                            <th className="rounded-r-[12px] px-4 py-2.5 text-right font-medium">运行</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredNodes.map((n) => {
+                            const memPct = n.memTotal > 0 ? (n.memUsed / n.memTotal) * 100 : 0;
+                            const diskPct = n.diskTotal > 0 ? (n.diskUsed / n.diskTotal) * 100 : 0;
+                            const unitBase = n.trafficUnitBase === 1000 ? 1000 : 1024;
+                            const warn = isNodeWarning(n);
+                            const dotColor = !n.online ? "#FF3B30" : warn ? "#FF9500" : "#34C759";
+                            const stateLabel = !n.online
+                              ? `离线 (${formatRelativeTime(n.lastSeenAt)})`
+                              : warn
+                                ? n.cpuUsage >= 85
+                                  ? "高负载"
+                                  : memPct >= 90
+                                    ? "内存预警"
+                                    : diskPct >= 90
+                                      ? "磁盘预警"
+                                      : "配额预警"
+                                : "在线";
+                            return (
+                              <tr
+                                key={n.id}
+                                tabIndex={0}
+                                role="link"
+                                aria-label={`查看主机 ${n.name} 详情`}
+                                onClick={() => openNodePage(n.id)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    openNodePage(n.id);
+                                  }
+                                }}
+                                className="cursor-pointer transition even:bg-white/22 hover:bg-[#007AFF]/[0.07] focus-visible:bg-[#007AFF]/[0.09]"
+                              >
+                                <td className="whitespace-nowrap px-4 py-3.5 font-semibold text-[#1d1d1f]">
+                                  <span aria-hidden="true">{n.flag} </span>
+                                  {n.name}
+                                  {n.ip && (
+                                    <span className="ml-2 font-mono-num text-[11.5px] font-normal text-[#434a59]">{n.ip}</span>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5">
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 text-[12px] ${
+                                      !n.online ? "font-medium text-[#c41e14]" : warn ? "font-semibold text-[#9a4500]" : "text-[#1d1d1f]"
+                                    }`}
+                                  >
+                                    <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: dotColor }} />
+                                    {stateLabel}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3.5 text-right font-mono-num">
+                                  {n.online ? `${n.cpuUsage.toFixed(1)}%` : "—"}
+                                </td>
+                                <td className="px-4 py-3.5 text-right font-mono-num">
+                                  {n.online ? `${memPct.toFixed(0)}%` : "—"}
+                                </td>
+                                <td className="px-4 py-3.5 text-right font-mono-num">
+                                  {n.online && n.diskTotal > 0 ? `${diskPct.toFixed(0)}%` : "—"}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
+                                  ↓ {formatRate(n.netRxSpeed, speedUnit)} · ↑ {formatRate(n.netTxSpeed, speedUnit)}
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right apple-nums text-[#3d4350]">
+                                  {formatBytes(n.trafficUsedBytes, 1, unitBase)} / {n.trafficLimitGb} GB
+                                </td>
+                                <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono-num text-[#3d4350]">
+                                  {n.online ? formatUptime(n.uptime) : "—"}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </GlassCard>
                 )}
               </>
             )}
@@ -1282,18 +1365,27 @@ export function App() {
               isAuthenticatedLive ? (
                 <TeamView onToast={showToast} />
               ) : (
-                <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
-                  <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
-                  <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">需要管理员权限</h2>
-                  <p className="mt-1 text-[13px] text-[#3d4350]">请先登录管理员账号管理团队成员与订阅。</p>
-                  <button
-                    type="button"
-                    onClick={() => setLoginOpen(true)}
-                    className="liquid-btn-primary mt-5 min-h-[44px] rounded-full px-6 text-[13.5px] font-medium"
-                  >
-                    立即登录
-                  </button>
-                </div>
+                <GlassCard
+                  tint={0.44}
+                  blur={16}
+                  optics={GATE_CARD_OPTICS}
+                  className="mx-auto my-12 max-w-md rounded-[28px] p-8 text-center"
+                >
+                  <Lock className="mx-auto h-7 w-7 text-[#0052b8]" />
+                  <h2 className="mt-3 text-[17px] font-semibold text-slate-900">需要管理员权限</h2>
+                  <p className="mt-1 text-[13px] text-slate-700">请先登录管理员账号管理团队成员与订阅。</p>
+                  <div className="mt-5 flex justify-center">
+                    <GlassButton
+                      material="clear"
+                      tint={0.46}
+                      size="md"
+                      onClick={() => setLoginOpen(true)}
+                      className="text-slate-900"
+                    >
+                      立即登录
+                    </GlassButton>
+                  </div>
+                </GlassCard>
               )
             )}
 
@@ -1301,18 +1393,27 @@ export function App() {
               isAuthenticatedLive ? (
                 <RulesEmbedView />
               ) : (
-                <div className="liquid-glass mx-auto my-12 max-w-md rounded-[20px] p-8 text-center">
-                  <Lock className="mx-auto h-7 w-7 text-[#0058c4]" />
-                  <h2 className="mt-3 text-[17px] font-semibold text-[#1d1d1f]">需要管理员权限</h2>
-                  <p className="mt-1 text-[13px] text-[#3d4350]">请先登录管理员账号管理节点与分流规则。</p>
-                  <button
-                    type="button"
-                    onClick={() => setLoginOpen(true)}
-                    className="liquid-btn-primary mt-5 min-h-[44px] rounded-full px-6 text-[13.5px] font-medium"
-                  >
-                    立即登录
-                  </button>
-                </div>
+                <GlassCard
+                  tint={0.44}
+                  blur={16}
+                  optics={GATE_CARD_OPTICS}
+                  className="mx-auto my-12 max-w-md rounded-[28px] p-8 text-center"
+                >
+                  <Lock className="mx-auto h-7 w-7 text-[#0052b8]" />
+                  <h2 className="mt-3 text-[17px] font-semibold text-slate-900">需要管理员权限</h2>
+                  <p className="mt-1 text-[13px] text-slate-700">请先登录管理员账号管理节点与分流规则。</p>
+                  <div className="mt-5 flex justify-center">
+                    <GlassButton
+                      material="clear"
+                      tint={0.46}
+                      size="md"
+                      onClick={() => setLoginOpen(true)}
+                      className="text-slate-900"
+                    >
+                      立即登录
+                    </GlassButton>
+                  </div>
+                </GlassCard>
               )
             )}
 
@@ -1358,17 +1459,7 @@ export function App() {
       />
       <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`liquid-capsule fixed right-5 bottom-20 z-50 rounded-full px-4 py-2 text-[12.5px] font-medium lg:bottom-5 ${
-            toast.tone === "error" ? "text-[#c41e14]" : "text-[#1d1d1f]"
-          }`}
-        >
-          {toast.text}
-        </div>
-      )}
+      <GlassToaster side="bottom" align="end" title="通知" labels={{ less: "收起", clear: "清空" }} />
     </div>
   );
 }
