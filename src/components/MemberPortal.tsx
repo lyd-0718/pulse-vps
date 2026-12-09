@@ -1,6 +1,7 @@
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import {
   AlertTriangle,
+  ChevronRight,
   Copy,
   Download,
   Eye,
@@ -31,16 +32,11 @@ import {
   GlassCard,
   GlassLens,
   GlassTabs,
+  followGlass,
   setGlassTempo,
   type GlassOptics,
 } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger,
-} from "@/components/liquid-glass/glass-accordion";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -95,25 +91,48 @@ const PASS_CARD_OPTICS: GlassOptics = {
   inner: 0.92,
 };
 
-const TILE_ACCORDION_OPTICS: GlassOptics = {
-  bendMode: "edge",
-  refraction: 1.3,
-  dispersion: 0.18,
-  bevel: 1.0,
-  light: 1.05,
-  rim: 1.18,
-  rimWidth: 0.95,
-  fresnel: 1.3,
-  inner: 0.85,
-  reflection: 0.88,
-  caustic: 0.75,
-  mirror: 1,
-  saturation: 1.6,
-  frostMix: 0.82,
-  frostEdge: 1.2,
-  cursorLight: true,
-  shadow: 0,
-};
+const FAQ_ITEMS = [
+  {
+    id: "clash",
+    title: "电脑端：Clash Verge Rev / Mihomo Party / FlClash",
+    content: (
+      <>
+        切换到「Clash」标签后，点击「一键导入 Clash」即可自动唤起客户端；或复制订阅地址，在客户端「订阅 / Profiles」页面粘贴并更新，随后开启「系统代理」或「TUN 模式」即可。
+      </>
+    ),
+  },
+  {
+    id: "surge",
+    title: "macOS / iOS：Surge 6（原生 AnyTLS 支持）",
+    content: (
+      <>
+        需使用 Surge Mac ≥ 6.4.3 或 Surge iOS ≥ 5.17（Surge 6）以完整支持 AnyTLS 协议。选择「Surge」标签后可直接点击「一键导入 Surge」或扫码导入；如需完全自建规则，开启上方「仅下发节点」开关，再在本地配置中使用{" "}
+        <code className="rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-slate-900">
+          policy-path
+        </code>{" "}
+        引用即可。
+      </>
+    ),
+  },
+  {
+    id: "shadowrocket",
+    title: "iOS / iPadOS：Shadowrocket 小火箭",
+    content: (
+      <>
+        切换到「Shadowrocket」标签后，用手机打开本页直接点「一键导入」；或在电脑上点击「二维码」→ 默认即为「一键导入码」，用小火箭首页左上角扫码即可一键添加。
+      </>
+    ),
+  },
+  {
+    id: "rules",
+    title: "公司智能分流 vs 零规则纯节点模式",
+    content: (
+      <>
+        默认模式由公司统一维护分流规则（公司内网与国内站点直连、海外办公与 AI 服务自动走对应专线）；开启「仅下发节点」后将完整下发你当前套餐内的全部节点（含已授权的专属/家宽节点），仅剥离预设策略组与分流规则，方便高阶用户自行编写分流配置。
+      </>
+    ),
+  },
+] as const;
 
 function gridFade(col: number, row: number): number {
   const dx = (col - (GRID_COLS - 1) / 2) / (GRID_COLS / 2);
@@ -230,7 +249,16 @@ export function MemberPortal() {
   const [rotateConfirmOpen, setRotateConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [syncNoticeDismissed, setSyncNoticeDismissed] = useState(false);
+  const [openFaqId, setOpenFaqId] = useState<string | null>(null);
+  const guideWrapRef = useRef<HTMLDivElement | null>(null);
   const lastSilentRefreshAtRef = useRef<number>(0);
+
+  const toggleFaq = (id: string) => {
+    setOpenFaqId((prev) => (prev === id ? null : id));
+    if (guideWrapRef.current) {
+      followGlass(guideWrapRef.current);
+    }
+  };
 
   useEffect(() => {
     setGlassTempo("quick");
@@ -808,7 +836,7 @@ export function MemberPortal() {
             </div>
           </GlassCard>
 
-          {/* 4. Interactive Liquid Glass Tiles FAQ (directly over optical stage) */}
+          {/* 4. Satin-style Collapse inside ONE unified 3D Liquid GlassCard (no colliding tile seams or dividers) */}
           <section aria-labelledby="me-guide-heading" className="pt-2">
             <h2
               id="me-guide-heading"
@@ -817,54 +845,59 @@ export function MemberPortal() {
               接入步骤与分流说明
             </h2>
 
-            <GlassAccordion
-              variant="tiles"
-              hiddenUntilFound
-              tint={0.42}
-              blur={15}
-              optics={TILE_ACCORDION_OPTICS}
-              className="w-full"
-            >
-              <GlassAccordionItem value="clash">
-                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
-                  电脑端：Clash Verge Rev / Mihomo Party / FlClash
-                </GlassAccordionTrigger>
-                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
-                  切换到「Clash」标签后，点击「一键导入 Clash」即可自动唤起客户端；或复制订阅地址，在客户端「订阅 / Profiles」页面粘贴并更新，随后开启「系统代理」或「TUN 模式」即可。
-                </GlassAccordionContent>
-              </GlassAccordionItem>
+            <div ref={guideWrapRef}>
+              <GlassCard
+                tint={0.42}
+                blur={16}
+                optics={PASS_CARD_OPTICS}
+                className="rounded-[26px] p-2"
+              >
+                <div className="space-y-1">
+                  {FAQ_ITEMS.map((item) => {
+                    const isOpen = openFaqId === item.id;
+                    const panelId = `me-faq-panel-${item.id}`;
+                    const headingId = `me-faq-head-${item.id}`;
+                    return (
+                      <div
+                        key={item.id}
+                        data-open={isOpen ? "true" : "false"}
+                        className="satin-acc-item rounded-[18px] transition-colors duration-150"
+                      >
+                        <button
+                          id={headingId}
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={panelId}
+                          onClick={() => toggleFaq(item.id)}
+                          className={`flex min-h-[48px] w-full cursor-pointer items-center gap-2.5 rounded-[18px] px-3.5 py-2.5 text-left text-[14px] font-semibold text-slate-900 outline-none transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0a6cff] ${
+                            isOpen ? "bg-white/24" : "hover:bg-white/30"
+                          }`}
+                        >
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="satin-acc-ic h-4 w-4 shrink-0 text-slate-600"
+                          />
+                          <span className="min-w-0 flex-1 leading-snug">{item.title}</span>
+                        </button>
 
-              <GlassAccordionItem value="surge">
-                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
-                  macOS / iOS：Surge 6（原生 AnyTLS 支持）
-                </GlassAccordionTrigger>
-                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
-                  需使用 Surge Mac ≥ 6.4.3 或 Surge iOS ≥ 5.17（Surge 6）以完整支持 AnyTLS 协议。选择「Surge」标签后可直接点击「一键导入 Surge」或扫码导入；如需完全自建规则，开启上方「仅下发节点」开关，再在本地配置中使用{" "}
-                  <code className="rounded bg-slate-900/[0.06] px-1.5 py-0.5 font-mono text-[12px] text-slate-900">
-                    policy-path
-                  </code>{" "}
-                  引用即可。
-                </GlassAccordionContent>
-              </GlassAccordionItem>
-
-              <GlassAccordionItem value="shadowrocket">
-                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
-                  iOS / iPadOS：Shadowrocket 小火箭
-                </GlassAccordionTrigger>
-                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
-                  切换到「Shadowrocket」标签后，用手机打开本页直接点「一键导入」；或在电脑上点击「二维码」→ 默认即为「一键导入码」，用小火箭首页左上角扫码即可一键添加。
-                </GlassAccordionContent>
-              </GlassAccordionItem>
-
-              <GlassAccordionItem value="rules">
-                <GlassAccordionTrigger className="h-auto min-h-12 py-3 text-[14px] font-semibold text-slate-900">
-                  公司智能分流 vs 零规则纯节点模式
-                </GlassAccordionTrigger>
-                <GlassAccordionContent className="text-[13px] leading-relaxed text-slate-700">
-                  默认模式由公司统一维护分流规则（公司内网与国内站点直连、海外办公与 AI 服务自动走对应专线）；开启「仅下发节点」后将完整下发你当前套餐内的全部节点（含已授权的专属/家宽节点），仅剥离预设策略组与分流规则，方便高阶用户自行编写分流配置。
-                </GlassAccordionContent>
-              </GlassAccordionItem>
-            </GlassAccordion>
+                        <div
+                          id={panelId}
+                          role="region"
+                          aria-labelledby={headingId}
+                          className="satin-acc-bd"
+                        >
+                          <div>
+                            <p className="satin-acc-copy pt-1 pr-4 pb-3.5 pl-[40px] text-[13px] leading-relaxed text-slate-700">
+                              {item.content}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </GlassCard>
+            </div>
           </section>
         </main>
       )}
