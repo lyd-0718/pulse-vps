@@ -330,11 +330,13 @@ func TestProxySyncDebounceStaggerAndUrgentBypass(t *testing.T) {
 	nodeBID, nodeBTok := createTestNode(t, handler, adminTok, "66yun")
 	configureNodeProxySync(t, handler, adminTok, nodeAID, ProxySyncConfigDto{
 		Enabled: true, ServiceName: "sing-box@anytls", SingBoxBin: "/usr/bin/sing-box",
-		ConfigPath: "/etc/sing-box/anytls.json", InboundTag: "anytls-443", StaggerSec: 0,
+		ConfigPath: "/etc/sing-box/anytls.json", InboundTag: "anytls-443",
+		ManageRes: true, ResOutboundTag: "socks-us-res", StaggerSec: 0,
 	})
 	configureNodeProxySync(t, handler, adminTok, nodeBID, ProxySyncConfigDto{
 		Enabled: true, ServiceName: "sing-box", SingBoxBin: "/usr/bin/sing-box",
-		ConfigPath: "/etc/sing-box/config.json", InboundTag: "anytls-443", StaggerSec: 15,
+		ConfigPath: "/etc/sing-box/config.json", InboundTag: "anytls-443",
+		ManageRes: true, ResOutboundTag: "socks-us-res", StaggerSec: 15,
 	})
 
 	// Seed baseline hash on both nodes via initial heartbeat
@@ -346,20 +348,16 @@ func TestProxySyncDebounceStaggerAndUrgentBypass(t *testing.T) {
 		t.Fatalf("expected initial proxySyncHash on both nodes")
 	}
 
-	// Normal change: add a new member
-	b, _ := json.Marshal(map[string]any{"name": "Bob", "roleId": "member_basic"})
-	req := httptest.NewRequest(http.MethodPost, "/api/members", bytes.NewReader(b))
-	req.Header.Set("Authorization", "Bearer "+adminTok)
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("add member failed: %d", rec.Code)
+	// Non-urgent batch/config change (MarkChanged(false)): respects 15s debounce + per-node stagger
+	nowMs := fakeNow.UnixMilli()
+	if _, err := srv.store.db.Exec(
+		`INSERT INTO members (id, kind, name, status, role_id, sub_token, proxy_user, proxy_pass_std, created_at, updated_at)
+		 VALUES ('mem-batch','human','BatchUser','active','member_basic','tok_batch_123456789012','u_batch111','batch_std_pass_1',?,?)`,
+		nowMs, nowMs,
+	); err != nil {
+		t.Fatalf("insert batch member failed: %v", err)
 	}
-	var created struct {
-		Member MemberDto `json:"member"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	srv.proxySync.MarkChanged(false)
 
 	// At t+5s: BOTH nodes still held on previous hash (debounce = 15s)
 	fakeNow = fakeNow.Add(5 * time.Second)
@@ -388,6 +386,44 @@ func TestProxySyncDebounceStaggerAndUrgentBypass(t *testing.T) {
 		t.Fatalf("node B should have released after debounce+stagger")
 	}
 
+	// Instant sync on member creation (POST /api/members): bypasses debounce AND stagger at +0s!
+	b, _ := json.Marshal(map[string]any{"name": "Bob", "roleId": "member_basic"})
+	req := httptest.NewRequest(http.MethodPost, "/api/members", bytes.NewReader(b))
+	req.Header.Set("Authorization", "Bearer "+adminTok)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add member failed: %d", rec.Code)
+	}
+	var created struct {
+		Member MemberDto `json:"member"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	hA2 := postAgentReport(t, handler, nodeATok, AgentReportPayload{Uptime: 42})["proxySyncHash"].(string)
+	hB2 := postAgentReport(t, handler, nodeBTok, AgentReportPayload{Uptime: 42})["proxySyncHash"].(string)
+	if hA2 == hA1 || hB2 == hB1 {
+		t.Fatalf("new member creation must bypass debounce AND stagger immediately (A:%v==%v B:%v==%v)", hA2, hA1, hB2, hB1)
+	}
+
+	// Instant sync on role upgrade (member_basic -> admin_full mints proxy_pass_res): bypasses debounce AND stagger at +0s!
+	upgBody, _ := json.Marshal(map[string]any{"roleId": "admin_full"})
+	reqUpg := httptest.NewRequest(http.MethodPut, "/api/members/"+created.Member.ID, bytes.NewReader(upgBody))
+	reqUpg.Header.Set("Authorization", "Bearer "+adminTok)
+	reqUpg.Header.Set("Content-Type", "application/json")
+	recUpg := httptest.NewRecorder()
+	handler.ServeHTTP(recUpg, reqUpg)
+	if recUpg.Code != http.StatusOK {
+		t.Fatalf("upgrade role failed: %d", recUpg.Code)
+	}
+
+	hA3 := postAgentReport(t, handler, nodeATok, AgentReportPayload{Uptime: 43})["proxySyncHash"].(string)
+	hB3 := postAgentReport(t, handler, nodeBTok, AgentReportPayload{Uptime: 43})["proxySyncHash"].(string)
+	if hA3 == hA2 || hB3 == hB2 {
+		t.Fatalf("role upgrade with new proxy cred must bypass debounce AND stagger immediately (A:%v==%v B:%v==%v)", hA3, hA2, hB3, hB2)
+	}
+
 	// Urgent revocation (disable Bob): MUST release at +0s for BOTH node A AND node B!
 	disBody, _ := json.Marshal(map[string]any{"status": "disabled"})
 	reqDis := httptest.NewRequest(http.MethodPut, "/api/members/"+created.Member.ID, bytes.NewReader(disBody))
@@ -400,10 +436,10 @@ func TestProxySyncDebounceStaggerAndUrgentBypass(t *testing.T) {
 	}
 
 	// Zero time elapsed: BOTH nodes immediately see the new hash!
-	hA2 := postAgentReport(t, handler, nodeATok, AgentReportPayload{Uptime: 42})["proxySyncHash"].(string)
-	hB2 := postAgentReport(t, handler, nodeBTok, AgentReportPayload{Uptime: 42})["proxySyncHash"].(string)
-	if hA2 == hA1 || hB2 == hB1 {
-		t.Fatalf("urgent revocation must bypass debounce AND stagger immediately (A:%v==%v B:%v==%v)", hA2, hA1, hB2, hB1)
+	hA4 := postAgentReport(t, handler, nodeATok, AgentReportPayload{Uptime: 44})["proxySyncHash"].(string)
+	hB4 := postAgentReport(t, handler, nodeBTok, AgentReportPayload{Uptime: 44})["proxySyncHash"].(string)
+	if hA4 == hA3 || hB4 == hB3 {
+		t.Fatalf("urgent revocation must bypass debounce AND stagger immediately (A:%v==%v B:%v==%v)", hA4, hA3, hB4, hB3)
 	}
 }
 

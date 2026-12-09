@@ -374,7 +374,7 @@ func (srv *Server) handleLarkCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if needsProxySync {
-		srv.proxySync.MarkChanged(false)
+		srv.proxySync.MarkChanged(true)
 	}
 	// Sync Worker AFTER SQLite transaction commits (never hold SQLite writer lock during HTTP).
 	if needsSync && srv.subSync != nil && srv.subSync.Enabled() {

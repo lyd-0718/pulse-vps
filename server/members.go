@@ -774,7 +774,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		}
 
 		if status == "active" {
-			srv.proxySync.MarkChanged(false)
+			srv.proxySync.MarkChanged(true)
 		}
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
@@ -876,18 +876,15 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		}
 		nextRes := strings.TrimSpace(existing.proxyPassRes)
 		wantRes, knownRes := srv.proxySync.RoleHasRestricted(r.Context(), roleID, false)
-		downgradedRes := false
 		if wantRes {
 			if nextRes == "" {
 				nextRes = GenerateRawToken(24)
 			}
 		} else if knownRes && nextRes != "" {
 			nextRes = ""
-			downgradedRes = true
 		}
 
 		proxyChanged := status != existing.status || nextProxyUser != existing.proxyUser || nextStd != existing.proxyPassStd || nextRes != existing.proxyPassRes
-		urgentProxy := (status != existing.status && status == "disabled") || downgradedRes
 
 		now := time.Now().UnixMilli()
 		tx, err := srv.store.db.Begin()
@@ -916,7 +913,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		}
 
 		if proxyChanged {
-			srv.proxySync.MarkChanged(urgentProxy)
+			srv.proxySync.MarkChanged(true)
 		}
 		if srv.subSync != nil && srv.subSync.Enabled() {
 			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
