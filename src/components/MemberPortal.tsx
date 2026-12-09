@@ -6,6 +6,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Gauge,
   KeyRound,
   LogOut,
   QrCode,
@@ -17,6 +18,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MeResponse } from "../../shared/types";
 import * as api from "../lib/api";
+import { formatBytes } from "../lib/format";
 import {
   buildSubUrl,
   copyTextToClipboard,
@@ -472,9 +474,15 @@ export function MemberPortal() {
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshMeSilent();
+      }
+    }, 30_000);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(pollTimer);
     };
   }, [data?.authenticated, refreshMeSilent]);
 
@@ -769,6 +777,113 @@ export function MemberPortal() {
                 )}
               </div>
             )}
+
+            {data.member.traffic && (() => {
+              const tr = data.member.traffic;
+              const isUnlimited = tr.effectiveQuotaGb <= 0 || tr.quotaBytes <= 0;
+              const pct = isUnlimited ? 0 : tr.usagePct;
+              const clampedPct = Math.min(100, Math.max(0, pct));
+              const upTotal = tr.stdUp + tr.resUp;
+              const downTotal = tr.stdDown + tr.resDown;
+              const resTotal = tr.resUp + tr.resDown;
+              const quotaLabel = isUnlimited
+                ? "不限配额"
+                : `${Number.isInteger(tr.effectiveQuotaGb) ? tr.effectiveQuotaGb : tr.effectiveQuotaGb.toFixed(1)} GB`;
+              const overBytes = !isUnlimited && tr.usedBytes > tr.quotaBytes ? tr.usedBytes - tr.quotaBytes : 0;
+              const fillGrad = tr.exceeded
+                ? "from-rose-500 to-red-600"
+                : pct >= 80
+                  ? "from-amber-400 to-orange-500"
+                  : "from-[#2563eb] to-[#0ea5e9]";
+              return (
+                <div className="mt-3.5 border-t border-white/45 pt-3.5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+                      <Gauge className="h-3.5 w-3.5 text-[#0058c4]" aria-hidden="true" />
+                      <span className="font-semibold text-slate-900">本月自建流量</span>
+                      <span className="text-[11.5px] text-slate-600">每月 1 日重置</span>
+                      {resTotal > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/16 px-2 py-0.5 font-mono-num text-[11px] font-medium text-amber-950 ring-1 ring-white/50">
+                          家宽 {formatBytes(resTotal)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-baseline gap-1.5 font-mono-num">
+                      <span
+                        className={`text-[15px] font-semibold tracking-[-0.02em] ${
+                          tr.exceeded ? "text-rose-700" : "text-slate-950"
+                        }`}
+                      >
+                        {formatBytes(tr.usedBytes)}
+                      </span>
+                      <span className="text-[12px] text-slate-600">/ {quotaLabel}</span>
+                      {tr.enforced ? (
+                        <span className="ml-1 inline-flex items-center rounded-full bg-rose-600/15 px-2 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-500/25">
+                          已超额暂停
+                        </span>
+                      ) : tr.exceeded ? (
+                        <span className="ml-1 inline-flex items-center rounded-full bg-rose-600/14 px-2 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-rose-500/20">
+                          已超额
+                        </span>
+                      ) : !isUnlimited && pct >= 80 ? (
+                        <span className="ml-1 inline-flex items-center rounded-full bg-amber-500/18 px-2 py-0.5 text-[11px] font-semibold text-amber-950 ring-1 ring-white/55">
+                          已用 {pct.toFixed(0)}%
+                        </span>
+                      ) : !isUnlimited ? (
+                        <span className="ml-1 rounded-full bg-white/38 px-2 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-white/55">
+                          {pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {!isUnlimited && (
+                    <div
+                      role="progressbar"
+                      aria-label="本月自建流量使用进度"
+                      aria-valuenow={Math.round(clampedPct)}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-950/[0.08] ring-1 ring-white/55 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)]"
+                    >
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r transition-[width] duration-500 ease-out ${fillGrad}`}
+                        style={{ width: `${clampedPct}%` }}
+                      />
+                    </div>
+                  )}
+
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-700">
+                    <span>
+                      {isUnlimited
+                        ? "当前账号不限月流量"
+                        : tr.exceeded
+                          ? `已超出配额 ${formatBytes(overBytes)}`
+                          : `剩余 ${formatBytes(Math.max(0, tr.remainingBytes))}`}
+                      <span className="text-slate-500"> · 不含印度与公司内网</span>
+                    </span>
+                    <span className="font-mono-num text-slate-600">
+                      ↑ {formatBytes(upTotal)} · ↓ {formatBytes(downTotal)}
+                    </span>
+                  </div>
+
+                  {tr.exceeded && (
+                    <div
+                      role="alert"
+                      className="mt-2.5 flex items-start gap-2 rounded-2xl bg-rose-500/12 px-3 py-2 text-[12px] leading-relaxed text-rose-900 ring-1 ring-rose-500/20"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" aria-hidden="true" />
+                      <span>
+                        {tr.enforced
+                          ? "本月自建流量已超额，自建节点已自动暂停；下月 1 日 00:00 自动恢复，如需临时提额请联系管理员。"
+                          : "本月自建流量已超出配额（当前仅提醒不断网），请合理安排使用或联系管理员调整配额。"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </GlassCard>
 
           {/* 2. 60-Second Edge Propagation Notice after Creation or Rotation */}

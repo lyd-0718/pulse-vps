@@ -61,16 +61,32 @@ type AgentReportPayload struct {
 	NetTxTotal uint64            `json:"netTxTotal"`
 	TCPConns   int               `json:"tcpConns"`
 	ProcCount  int               `json:"procCount"`
-	Containers      []ContainerInfo   `json:"containers"`
-	Probes          []NodeProbeResult `json:"probes"`
-	ProxySyncStatus *ProxySyncStatus  `json:"proxySyncStatus,omitempty"`
+	Containers       []ContainerInfo   `json:"containers"`
+	Probes           []NodeProbeResult `json:"probes"`
+	ProxySyncStatus  *ProxySyncStatus  `json:"proxySyncStatus,omitempty"`
+	UserTrafficBatch *UserTrafficBatch `json:"userTrafficBatch,omitempty"`
+}
+
+type UserTrafficDelta struct {
+	ProxyUser string `json:"proxyUser"`
+	StdUp     int64  `json:"stdUp,omitempty"`
+	StdDown   int64  `json:"stdDown,omitempty"`
+	ResUp     int64  `json:"resUp,omitempty"`
+	ResDown   int64  `json:"resDown,omitempty"`
+}
+
+type UserTrafficBatch struct {
+	BatchID    string             `json:"batchId"`
+	CapturedAt int64              `json:"capturedAt"`
+	Entries    []UserTrafficDelta `json:"entries"`
 }
 
 type AgentResponse struct {
-	OK            bool          `json:"ok"`
-	IntervalSec   int           `json:"intervalSec"`
-	ProbeTargets  []ProbeTarget `json:"probeTargets"`
-	ProxySyncHash string        `json:"proxySyncHash,omitempty"`
+	OK                bool          `json:"ok"`
+	IntervalSec       int           `json:"intervalSec"`
+	ProbeTargets      []ProbeTarget `json:"probeTargets"`
+	ProxySyncHash     string        `json:"proxySyncHash,omitempty"`
+	AckTrafficBatchID string        `json:"ackTrafficBatchId,omitempty"`
 }
 
 type ProxySyncStatus struct {
@@ -102,6 +118,7 @@ type AgentProxyUsersResponse struct {
 	KeepLegacy       bool             `json:"keepLegacy"`
 	LegacyStdUsers   []string         `json:"legacyStdUsers,omitempty"`
 	LegacyResUsers   []string         `json:"legacyResUsers,omitempty"`
+	StatsListen      string           `json:"statsListen,omitempty"`
 	StdUsers         []ProxyUserEntry `json:"stdUsers"`
 	ResUsers         []ProxyUserEntry `json:"resUsers"`
 }

@@ -44,6 +44,13 @@ type workerProfileCreds struct {
 	Res string `json:"res"`
 }
 
+type workerProfileUsage struct {
+	Up     int64 `json:"up"`
+	Down   int64 `json:"down"`
+	Total  int64 `json:"total"`
+	Expire int64 `json:"expire"`
+}
+
 type workerProfilePayload struct {
 	ID      string              `json:"id"`
 	Name    string              `json:"name"`
@@ -52,12 +59,14 @@ type workerProfilePayload struct {
 	RoleID  string              `json:"roleId"`
 	Note    string              `json:"note"`
 	Creds   *workerProfileCreds `json:"creds,omitempty"`
+	Usage   *workerProfileUsage `json:"usage,omitempty"`
 }
 
 type SubSyncClient struct {
-	cfg        SubSyncConfig
-	store      *Store
-	httpClient *http.Client
+	cfg            SubSyncConfig
+	store          *Store
+	httpClient     *http.Client
+	usageThrottler *UsageSyncThrottler
 
 	wakeCh  chan struct{}
 	running atomic.Bool
@@ -79,7 +88,8 @@ func NewSubSyncClient(cfg SubSyncConfig, store *Store) *SubSyncClient {
 		httpClient: &http.Client{
 			Timeout: 12 * time.Second,
 		},
-		wakeCh: make(chan struct{}, 1),
+		usageThrottler: NewUsageSyncThrottler(),
+		wakeCh:         make(chan struct{}, 1),
 	}
 }
 
@@ -302,12 +312,23 @@ func (c *SubSyncClient) SyncNow(ctx context.Context, migrateHits map[string]stri
 		return "", 0, err
 	}
 
+	now := time.Now()
+	cycleKey := trafficCycleKey(now)
+	defaultQuotaGB := c.store.DefaultMemberQuotaGB()
+	trafficMap, _ := c.store.LoadCycleTrafficMap(cycleKey)
+	usedByMember := make(map[string]int64, len(members))
+
 	profiles := make([]workerProfilePayload, 0, len(members))
 	for _, m := range members {
 		note := m.email
 		if note == "" {
 			note = m.notes
 		}
+		rawUsage := trafficMap[m.id]
+		effGB := ResolveEffectiveQuotaGB(m.quotaGb, defaultQuotaGB)
+		totalBytes := QuotaGBToBytes(effGB)
+		usedByMember[m.id] = rawUsage.TotalBytes()
+
 		rec := workerProfilePayload{
 			ID:      m.id,
 			Name:    truncateRunes(m.name, 40),
@@ -315,6 +336,12 @@ func (c *SubSyncClient) SyncNow(ctx context.Context, migrateHits map[string]stri
 			Enabled: m.status == "active",
 			RoleID:  m.roleID,
 			Note:    truncateRunes(note, 80),
+			Usage: &workerProfileUsage{
+				Up:     rawUsage.StdUp + rawUsage.ResUp,
+				Down:   rawUsage.StdDown + rawUsage.ResDown,
+				Total:  totalBytes,
+				Expire: 0,
+			},
 		}
 		if m.proxyPassStd != "" || m.proxyPassRes != "" {
 			rec.Creds = &workerProfileCreds{
@@ -367,6 +394,9 @@ func (c *SubSyncClient) SyncNow(ctx context.Context, migrateHits map[string]stri
 		"sub_sync_last_at":  nowStr,
 		"sub_sync_last_err": "",
 	})
+	if c.usageThrottler != nil {
+		c.usageThrottler.RecordSynced(cycleKey, usedByMember, now)
+	}
 	return resp.Hash, resp.Count, nil
 }
 

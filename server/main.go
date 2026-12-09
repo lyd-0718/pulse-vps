@@ -741,6 +741,26 @@ func (srv *Server) routes() http.Handler {
 			"intervalSec":  2,
 			"probeTargets": targets,
 		}
+		if payload.UserTrafficBatch != nil && strings.TrimSpace(payload.UserTrafficBatch.BatchID) != "" {
+			now := time.Now()
+			newlyExceeded, totalAdded, ingestErr := srv.store.IngestUserTrafficBatch(node.id, payload.UserTrafficBatch, now)
+			if ingestErr != nil {
+				log.Printf("ingest user traffic batch failed (node=%s batch=%s): %v", node.id, payload.UserTrafficBatch.BatchID, ingestErr)
+			} else {
+				resp["ackTrafficBatchId"] = payload.UserTrafficBatch.BatchID
+				if len(newlyExceeded) > 0 && srv.store.QuotaEnforceEnabled() && srv.proxySync != nil {
+					srv.proxySync.MarkChanged(true)
+				}
+				if totalAdded > 0 && srv.subSync != nil && srv.subSync.Enabled() && srv.subSync.usageThrottler != nil {
+					cycleKey := trafficCycleKey(now)
+					if trafficMap, err := srv.store.LoadCycleTrafficMap(cycleKey); err == nil {
+						if srv.subSync.usageThrottler.ShouldSync(cycleKey, trafficMap, len(newlyExceeded) > 0, now) {
+							srv.subSync.TriggerAsync()
+						}
+					}
+				}
+			}
+		}
 		if srv.proxySync != nil {
 			if hash, _ := srv.proxySync.EffectiveHashForNode(node); hash != "" {
 				resp["proxySyncHash"] = hash
@@ -969,6 +989,28 @@ func main() {
 			case <-ticker.C:
 				if err := store.PruneOldHistory(); err != nil {
 					log.Printf("prune error: %v", err)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	// Background loop 5: Monthly traffic cycle rollover watcher (1st of month 00:00 UTC+8)
+	go func() {
+		lastCycle := trafficCycleKey(time.Now())
+		ticker := time.NewTicker(1 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				curCycle := trafficCycleKey(time.Now())
+				if curCycle != lastCycle {
+					lastCycle = curCycle
+					log.Printf("member traffic cycle rolled over to %s; restoring quota-enforced users and syncing Worker", curCycle)
+					proxySync.MarkChanged(true)
+					_ = store.UpdateSettings(map[string]string{"sub_sync_dirty": "1"})
+					subSync.TriggerAsync()
 				}
 			case <-ctx.Done():
 				return

@@ -87,7 +87,9 @@ func (s *Store) migrate() error {
 			('sub_sync_last_at', '0'),
 			('sub_sync_last_err', ''),
 			('proxy_legacy_grace_enabled', '1'),
-			('proxy_phase2_enabled_at', '0')`,
+			('proxy_phase2_enabled_at', '0'),
+			('default_member_quota_gb', '500'),
+			('quota_enforce_enabled', '0')`,
 		`CREATE TABLE IF NOT EXISTS nodes (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
@@ -224,6 +226,32 @@ func (s *Store) migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_nodes_token_hash ON nodes(token_hash)`,
 		`CREATE INDEX IF NOT EXISTS idx_edge_probe_ts ON edge_probe_history(ts)`,
 		`CREATE INDEX IF NOT EXISTS idx_audit_target_created ON member_audit_logs(target_member_id, created_at DESC)`,
+		`CREATE TABLE IF NOT EXISTS member_traffic_monthly (
+			member_id TEXT NOT NULL,
+			cycle_key TEXT NOT NULL,
+			std_up INTEGER NOT NULL DEFAULT 0,
+			std_down INTEGER NOT NULL DEFAULT 0,
+			res_up INTEGER NOT NULL DEFAULT 0,
+			res_down INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (member_id, cycle_key)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_member_traffic_monthly_cycle ON member_traffic_monthly(cycle_key)`,
+		`CREATE TABLE IF NOT EXISTS member_traffic_daily (
+			member_id TEXT NOT NULL,
+			day_key TEXT NOT NULL,
+			std_bytes INTEGER NOT NULL DEFAULT 0,
+			res_bytes INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (member_id, day_key)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_member_traffic_daily_day ON member_traffic_daily(day_key)`,
+		`CREATE TABLE IF NOT EXISTS member_traffic_batches (
+			node_id TEXT NOT NULL,
+			batch_id TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (node_id, batch_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_member_traffic_batches_created ON member_traffic_batches(created_at)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -243,6 +271,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE nodes ADD COLUMN proxy_sync_config_json TEXT DEFAULT ''",
 		"ALTER TABLE nodes ADD COLUMN proxy_sync_status_json TEXT DEFAULT ''",
 		"ALTER TABLE metrics_history ADD COLUMN probes_json TEXT DEFAULT '{}'",
+		"ALTER TABLE members ADD COLUMN quota_gb REAL NOT NULL DEFAULT -1",
 	}
 	for _, q := range alterCols {
 		_, _ = s.db.Exec(q)

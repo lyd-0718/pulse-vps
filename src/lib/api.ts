@@ -9,6 +9,9 @@ import type {
   MemberAuditDto,
   MemberDto,
   MembersListResponse,
+  MemberTrafficDailyRow,
+  MemberTrafficDto,
+  MemberTrafficMonthlyRow,
   MemberUpsertPayload,
   NodeDto,
   NodeUpsertPayload,
@@ -208,6 +211,24 @@ export function fetchMemberHits(id: string): Promise<{ id: string; hits: SubHitD
   return request(`/api/members/${encodeURIComponent(id)}/hits`);
 }
 
+export function resetMemberTraffic(
+  id: string,
+): Promise<{ ok: boolean; cycleKey: string; member: MemberDto; sync: SubSyncStatusDto }> {
+  return request(`/api/members/${encodeURIComponent(id)}/reset-traffic`, { method: "POST" });
+}
+
+export function fetchMemberTraffic(
+  id: string,
+  days = 30,
+): Promise<{
+  id: string;
+  current: MemberTrafficDto;
+  monthly: MemberTrafficMonthlyRow[];
+  daily: MemberTrafficDailyRow[];
+}> {
+  return request(`/api/members/${encodeURIComponent(id)}/traffic?days=${days}`);
+}
+
 export function fetchMemberAudit(memberId?: string, limit = 80): Promise<{ logs: MemberAuditDto[] }> {
   const qs = new URLSearchParams();
   if (memberId) qs.set("memberId", memberId);
@@ -218,6 +239,8 @@ export function fetchMemberAudit(memberId?: string, limit = 80): Promise<{ logs:
 export function updateMemberSettings(payload: {
   autoProvision?: boolean;
   defaultRoleId?: string;
+  defaultQuotaGb?: number;
+  quotaEnforce?: boolean;
 }): Promise<{ ok: boolean; sync: SubSyncStatusDto }> {
   return request("/api/members/settings", { method: "PUT", body: JSON.stringify(payload) });
 }

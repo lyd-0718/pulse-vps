@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -409,6 +410,37 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 		}
 	}
 
+	// 6. Configure local-only sing-box experimental.v2ray_api per-user byte stats
+	// ONLY for managed per-member AnyTLS accounts (static accounts like in-socks / corp-ecs are excluded).
+	if listenAddr := strings.TrimSpace(resp.StatsListen); listenAddr != "" {
+		if !isLoopbackListenAddr(listenAddr) {
+			return nil, counts, fmt.Errorf("statsListen %q must bind to loopback", listenAddr)
+		}
+		statsUsers := make([]string, 0, len(resp.StdUsers)+len(resp.ResUsers))
+		for _, u := range resp.StdUsers {
+			statsUsers = append(statsUsers, u.Name)
+		}
+		if resp.ManageRes {
+			for _, u := range resp.ResUsers {
+				statsUsers = append(statsUsers, u.Name)
+			}
+		}
+		sort.Strings(statsUsers)
+
+		expObj, _ := root["experimental"].(map[string]any)
+		if expObj == nil {
+			expObj = make(map[string]any)
+			root["experimental"] = expObj
+		}
+		expObj["v2ray_api"] = map[string]any{
+			"listen": listenAddr,
+			"stats": map[string]any{
+				"enabled": len(statsUsers) > 0,
+				"users":   statsUsers,
+			},
+		}
+	}
+
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -481,8 +513,9 @@ func writeOrigBackupIfMissing(origBakPath string, data []byte, own fileOwnership
 // ProxySyncApplier handles atomic config patching, sing-box validation, systemd reload,
 // liveness verification, and automatic rollback.
 type ProxySyncApplier struct {
-	RunCmd       CommandRunner
-	LivenessWait time.Duration
+	RunCmd        CommandRunner
+	LivenessWait  time.Duration
+	BeforeRestart func(ctx context.Context)
 }
 
 func NewProxySyncApplier() *ProxySyncApplier {
@@ -582,7 +615,12 @@ func (a *ProxySyncApplier) ApplyAndReload(ctx context.Context, resp AgentProxyUs
 		return fmt.Errorf("%w (rolled back to previous config)", cause)
 	}
 
-	// Step 4: Clean restart (NOT SIGHUP reload!) so:
+	// Step 4: Flush final per-user stats before clean restart so zero bytes are lost on reload.
+	if a.BeforeRestart != nil {
+		a.BeforeRestart(ctx)
+	}
+
+	// Clean restart (NOT SIGHUP reload!) so:
 	//   1. Any -C directory config errors fail startup loudly instead of silently keeping stale memory;
 	//   2. Revoked users' pooled AnyTLS TCP sessions are terminated immediately;
 	//   3. Active clients receive TCP FIN/RST and reconnect in <200ms without dangling zombie pools.
@@ -618,10 +656,11 @@ func trimErrOutput(b []byte) string {
 
 // ProxySyncWorker runs a single-concurrency background loop triggered by heartbeat hash changes.
 type ProxySyncWorker struct {
-	serverURL  string
-	token      string
-	httpClient *http.Client
-	applier    *ProxySyncApplier
+	serverURL   string
+	token       string
+	httpClient  *http.Client
+	applier     *ProxySyncApplier
+	onStatsAddr func(addr string)
 
 	wakeCh chan struct{}
 
@@ -736,6 +775,10 @@ func (w *ProxySyncWorker) syncOnce(ctx context.Context) {
 	if err != nil {
 		w.recordFailure("", nowMs, fmt.Errorf("fetch proxy-users: %w", err))
 		return
+	}
+
+	if w.onStatsAddr != nil {
+		w.onStatsAddr(resp.StatsListen)
 	}
 
 	counts, reloaded, err := w.applier.ApplyAndReload(ctx, *resp)

@@ -220,9 +220,59 @@ type AgentReportPayload struct {
 	NetTxTotal   int64             `json:"netTxTotal"`
 	TCPConns     int               `json:"tcpConns"`
 	ProcCount    int               `json:"procCount"`
-	Containers      []ContainerInfo     `json:"containers"`
-	Probes          []NodeProbeResult   `json:"probes"`
-	ProxySyncStatus *ProxySyncStatusDto `json:"proxySyncStatus,omitempty"`
+	Containers       []ContainerInfo     `json:"containers"`
+	Probes           []NodeProbeResult   `json:"probes"`
+	ProxySyncStatus  *ProxySyncStatusDto `json:"proxySyncStatus,omitempty"`
+	UserTrafficBatch *UserTrafficBatch   `json:"userTrafficBatch,omitempty"`
+}
+
+type UserTrafficDelta struct {
+	ProxyUser string `json:"proxyUser"`
+	StdUp     int64  `json:"stdUp,omitempty"`
+	StdDown   int64  `json:"stdDown,omitempty"`
+	ResUp     int64  `json:"resUp,omitempty"`
+	ResDown   int64  `json:"resDown,omitempty"`
+}
+
+type UserTrafficBatch struct {
+	BatchID    string             `json:"batchId"`
+	CapturedAt int64              `json:"capturedAt"`
+	Entries    []UserTrafficDelta `json:"entries"`
+}
+
+type MemberTrafficDto struct {
+	CycleKey         string  `json:"cycleKey"`
+	ResetAt          int64   `json:"resetAt"`
+	QuotaGb          float64 `json:"quotaGb"`
+	EffectiveQuotaGb float64 `json:"effectiveQuotaGb"`
+	QuotaBytes       int64   `json:"quotaBytes"`
+	StdUp            int64   `json:"stdUp"`
+	StdDown          int64   `json:"stdDown"`
+	ResUp            int64   `json:"resUp"`
+	ResDown          int64   `json:"resDown"`
+	UsedBytes        int64   `json:"usedBytes"`
+	RemainingBytes   int64   `json:"remainingBytes"`
+	UsagePct         float64 `json:"usagePct"`
+	Exceeded         bool    `json:"exceeded"`
+	Enforced         bool    `json:"enforced"`
+	UpdatedAt        int64   `json:"updatedAt"`
+}
+
+type MemberTrafficMonthlyRow struct {
+	CycleKey  string `json:"cycleKey"`
+	StdUp     int64  `json:"stdUp"`
+	StdDown   int64  `json:"stdDown"`
+	ResUp     int64  `json:"resUp"`
+	ResDown   int64  `json:"resDown"`
+	UsedBytes int64  `json:"usedBytes"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
+type MemberTrafficDailyRow struct {
+	DayKey    string `json:"dayKey"`
+	StdBytes  int64  `json:"stdBytes"`
+	ResBytes  int64  `json:"resBytes"`
+	UsedBytes int64  `json:"usedBytes"`
 }
 
 type MemberDto struct {
@@ -242,19 +292,22 @@ type MemberDto struct {
 	HasProxyPassStd   bool   `json:"hasProxyPassStd"`
 	HasProxyPassRes   bool   `json:"hasProxyPassRes"`
 	LegacyProfileID   string `json:"legacyProfileId,omitempty"`
-	LastLoginAt       int64  `json:"lastLoginAt"`
-	CreatedAt         int64  `json:"createdAt"`
-	UpdatedAt         int64  `json:"updatedAt"`
-	Notes             string `json:"notes,omitempty"`
+	LastLoginAt       int64             `json:"lastLoginAt"`
+	CreatedAt         int64             `json:"createdAt"`
+	UpdatedAt         int64             `json:"updatedAt"`
+	Notes             string            `json:"notes,omitempty"`
+	QuotaGb           float64           `json:"quotaGb"`
+	Traffic           *MemberTrafficDto `json:"traffic,omitempty"`
 }
 
 type MemberUpsertPayload struct {
-	Kind   *string `json:"kind"`
-	Name   *string `json:"name"`
-	Email  *string `json:"email"`
-	RoleID *string `json:"roleId"`
-	Status *string `json:"status"`
-	Notes  *string `json:"notes"`
+	Kind    *string  `json:"kind"`
+	Name    *string  `json:"name"`
+	Email   *string  `json:"email"`
+	RoleID  *string  `json:"roleId"`
+	Status  *string  `json:"status"`
+	Notes   *string  `json:"notes"`
+	QuotaGb *float64 `json:"quotaGb"`
 }
 
 type MemberAuditDto struct {
@@ -296,9 +349,13 @@ type SubSyncStatusDto struct {
 	LastSyncedAt   int64  `json:"lastSyncedAt"`
 	LastError      string `json:"lastError,omitempty"`
 	LarkEnabled    bool   `json:"larkEnabled"`
-	AutoProvision  bool   `json:"autoProvision"`
-	DefaultRoleID  string `json:"defaultRoleId"`
-	AllowedDomains string `json:"allowedDomains,omitempty"`
+	AutoProvision   bool    `json:"autoProvision"`
+	DefaultRoleID   string  `json:"defaultRoleId"`
+	AllowedDomains  string  `json:"allowedDomains,omitempty"`
+	DefaultQuotaGb  float64 `json:"defaultQuotaGb"`
+	QuotaEnforce    bool    `json:"quotaEnforce"`
+	TrafficCycleKey string  `json:"trafficCycleKey"`
+	NextResetAt     int64   `json:"nextResetAt"`
 }
 
 type LegacyProfileDto struct {
@@ -357,6 +414,7 @@ type ProxySyncConfigDto struct {
 	ResSniffAuthRule bool     `json:"resSniffAuthRule,omitempty"`
 	LegacyStdUsers   []string `json:"legacyStdUsers,omitempty"`
 	LegacyResUsers   []string `json:"legacyResUsers,omitempty"`
+	StatsListen      string   `json:"statsListen,omitempty"`
 	StaggerSec       int      `json:"staggerSec,omitempty"`
 }
 
@@ -389,6 +447,7 @@ type AgentProxyUsersResponse struct {
 	KeepLegacy       bool             `json:"keepLegacy"`
 	LegacyStdUsers   []string         `json:"legacyStdUsers,omitempty"`
 	LegacyResUsers   []string         `json:"legacyResUsers,omitempty"`
+	StatsListen      string           `json:"statsListen,omitempty"`
 	StdUsers         []ProxyUserEntry `json:"stdUsers"`
 	ResUsers         []ProxyUserEntry `json:"resUsers"`
 }

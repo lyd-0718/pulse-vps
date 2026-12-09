@@ -262,6 +262,41 @@ export interface AgentReportPayload {
 export type MemberKind = "human" | "device";
 export type MemberStatus = "active" | "disabled";
 
+export interface MemberTrafficDto {
+  cycleKey: string;
+  resetAt: number;
+  quotaGb: number;
+  effectiveQuotaGb: number;
+  quotaBytes: number;
+  stdUp: number;
+  stdDown: number;
+  resUp: number;
+  resDown: number;
+  usedBytes: number;
+  remainingBytes: number;
+  usagePct: number;
+  exceeded: boolean;
+  enforced: boolean;
+  updatedAt: number;
+}
+
+export interface MemberTrafficMonthlyRow {
+  cycleKey: string;
+  stdUp: number;
+  stdDown: number;
+  resUp: number;
+  resDown: number;
+  usedBytes: number;
+  updatedAt: number;
+}
+
+export interface MemberTrafficDailyRow {
+  dayKey: string;
+  stdBytes: number;
+  resBytes: number;
+  usedBytes: number;
+}
+
 export interface MemberDto {
   id: string;
   kind: MemberKind;
@@ -283,6 +318,8 @@ export interface MemberDto {
   createdAt: number;
   updatedAt: number;
   notes?: string;
+  quotaGb?: number;
+  traffic?: MemberTrafficDto;
 }
 
 export interface MemberUpsertPayload {
@@ -292,6 +329,7 @@ export interface MemberUpsertPayload {
   roleId?: string;
   status?: MemberStatus;
   notes?: string;
+  quotaGb?: number;
 }
 
 export interface MemberAuditDto {
@@ -336,6 +374,10 @@ export interface SubSyncStatusDto {
   autoProvision: boolean;
   defaultRoleId: string;
   allowedDomains?: string;
+  defaultQuotaGb?: number;
+  quotaEnforce?: boolean;
+  trafficCycleKey?: string;
+  nextResetAt?: number;
 }
 
 export interface LegacyProfileDto {
@@ -394,6 +436,7 @@ export interface ProxySyncConfigDto {
   resSniffAuthRule?: boolean;
   legacyStdUsers?: string[];
   legacyResUsers?: string[];
+  statsListen?: string;
   staggerSec?: number;
 }
 

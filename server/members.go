@@ -39,6 +39,7 @@ type memberRow struct {
 	createdAt         int64
 	updatedAt         int64
 	notes             string
+	quotaGb           float64
 }
 
 const memberSelectCols = `
@@ -46,7 +47,8 @@ const memberSelectCols = `
 	name, COALESCE(email,''), COALESCE(avatar_url,''), status, role_id,
 	sub_token, COALESCE(sub_token_rotated_at,0), COALESCE(session_version,1),
 	COALESCE(proxy_user,''), COALESCE(proxy_pass_std,''), COALESCE(proxy_pass_res,''),
-	COALESCE(legacy_profile_id,''), COALESCE(last_login_at,0), created_at, updated_at, COALESCE(notes,'')`
+	COALESCE(legacy_profile_id,''), COALESCE(last_login_at,0), created_at, updated_at, COALESCE(notes,''),
+	COALESCE(quota_gb,-1)`
 
 func scanMemberRow(scanner interface{ Scan(dest ...any) error }) (memberRow, error) {
 	var r memberRow
@@ -56,6 +58,7 @@ func scanMemberRow(scanner interface{ Scan(dest ...any) error }) (memberRow, err
 		&r.subToken, &r.subTokenRotatedAt, &r.sessionVersion,
 		&r.proxyUser, &r.proxyPassStd, &r.proxyPassRes,
 		&r.legacyProfileID, &r.lastLoginAt, &r.createdAt, &r.updatedAt, &r.notes,
+		&r.quotaGb,
 	)
 	return r, err
 }
@@ -91,6 +94,7 @@ func mapMemberRow(r memberRow, includeToken bool) MemberDto {
 		CreatedAt:         r.createdAt,
 		UpdatedAt:         r.updatedAt,
 		Notes:             r.notes,
+		QuotaGb:           r.quotaGb,
 	}
 	if includeToken {
 		dto.SubToken = r.subToken
@@ -436,6 +440,7 @@ func (s *Store) UpsertMemberFromLark(profile *larkUserProfile, emailDomainAllowe
 		lastLoginAt:    now,
 		createdAt:      now,
 		updatedAt:      now,
+		quotaGb:        -1,
 	}, true, true, nil
 }
 
@@ -494,18 +499,23 @@ func (srv *Server) buildSubSyncStatus() SubSyncStatusDto {
 	if defRole == "" {
 		defRole = "member_basic"
 	}
+	now := time.Now()
 	return SubSyncStatusDto{
-		Configured:     srv.subSync != nil && srv.subSync.Enabled(),
-		WorkerURL:      srv.subSync.WorkerURL(),
-		WorkerManaged:  srv.subSync.CachedWorkerManaged(),
-		Dirty:          srv.store.GetSetting("sub_sync_dirty") == "1",
-		Hash:           srv.store.GetSetting("sub_sync_hash"),
-		LastSyncedAt:   lastAt,
-		LastError:      srv.store.GetSetting("sub_sync_last_err"),
-		LarkEnabled:    srv.lark != nil && srv.lark.Enabled(),
-		AutoProvision:  srv.store.GetSetting("lark_auto_provision") == "1",
-		DefaultRoleID:  defRole,
-		AllowedDomains: srv.lark.AllowedDomainsString(),
+		Configured:      srv.subSync != nil && srv.subSync.Enabled(),
+		WorkerURL:       srv.subSync.WorkerURL(),
+		WorkerManaged:   srv.subSync.CachedWorkerManaged(),
+		Dirty:           srv.store.GetSetting("sub_sync_dirty") == "1",
+		Hash:            srv.store.GetSetting("sub_sync_hash"),
+		LastSyncedAt:    lastAt,
+		LastError:       srv.store.GetSetting("sub_sync_last_err"),
+		LarkEnabled:     srv.lark != nil && srv.lark.Enabled(),
+		AutoProvision:   srv.store.GetSetting("lark_auto_provision") == "1",
+		DefaultRoleID:   defRole,
+		AllowedDomains:  srv.lark.AllowedDomainsString(),
+		DefaultQuotaGb:  srv.store.DefaultMemberQuotaGB(),
+		QuotaEnforce:    srv.store.QuotaEnforceEnabled(),
+		TrafficCycleKey: trafficCycleKey(now),
+		NextResetAt:     nextTrafficResetUnix(now),
 	}
 }
 
@@ -555,9 +565,13 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			}
 		}
 
-		now := time.Now().UnixMilli()
+		nowTime := time.Now()
+		now := nowTime.UnixMilli()
 		syncNotice := (now-member.createdAt < 60_000) || (member.subTokenRotatedAt > 0 && now-member.subTokenRotatedAt < 60_000)
 		dto := mapMemberRow(*member, true)
+		if tr, err := srv.store.LoadMemberTrafficDto(*member, nowTime); err == nil {
+			dto.Traffic = tr
+		}
 		writeJSON(w, http.StatusOK, MeResponse{
 			Authenticated: true,
 			LarkEnabled:   srv.lark != nil && srv.lark.Enabled(),
@@ -662,9 +676,18 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
+		nowTime := time.Now()
+		cycleKey := trafficCycleKey(nowTime)
+		resetAt := nextTrafficResetUnix(nowTime)
+		defaultQuotaGB := srv.store.DefaultMemberQuotaGB()
+		enforceQuota := srv.store.QuotaEnforceEnabled()
+		trafficMap, _ := srv.store.LoadCycleTrafficMap(cycleKey)
+
 		members := make([]MemberDto, 0, len(raw))
 		for _, m := range raw {
-			members = append(members, mapMemberRow(m, true))
+			dto := mapMemberRow(m, true)
+			dto.Traffic = buildMemberTrafficDto(m.quotaGb, trafficMap[m.id], cycleKey, resetAt, defaultQuotaGB, enforceQuota)
+			members = append(members, dto)
 		}
 		roles := []SubRoleDto{}
 		if srv.subSync != nil && srv.subSync.Enabled() {
@@ -731,6 +754,15 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		if body.Notes != nil {
 			notes = truncateRunes(*body.Notes, 200)
 		}
+		quotaGb := -1.0
+		if body.QuotaGb != nil {
+			q, ok := validateMemberQuotaGB(*body.QuotaGb)
+			if !ok {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "流量配额需为 -1（默认）、0（不限）或 1 ~ 100000 GB"})
+				return
+			}
+			quotaGb = q
+		}
 
 		id := GenerateID("mem")
 		subToken := GenerateRawToken(24)
@@ -752,9 +784,9 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			`INSERT INTO members (
 				id, kind, name, email, status, role_id, sub_token, sub_token_rotated_at, session_version,
 				proxy_user, proxy_pass_std, proxy_pass_res,
-				last_login_at, created_at, updated_at, notes
-			) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, 0, ?, ?, ?)`,
-			id, kind, name, nullIfEmpty(email), status, roleID, subToken, proxyUser, proxyPassStd, proxyPassRes, now, now, notes,
+				last_login_at, created_at, updated_at, notes, quota_gb
+			) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, 0, ?, ?, ?, ?)`,
+			id, kind, name, nullIfEmpty(email), status, roleID, subToken, proxyUser, proxyPassStd, proxyPassRes, now, now, notes, quotaGb,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -767,7 +799,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		_, _ = tx.Exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('sub_sync_dirty', '1')")
-		_ = insertAuditTx(tx, "admin", "admin", "member_create", id, map[string]any{"name": name, "kind": kind, "roleId": roleID, "email": email}, ClientIPFromRequest(r), now)
+		_ = insertAuditTx(tx, "admin", "admin", "member_create", id, map[string]any{"name": name, "kind": kind, "roleId": roleID, "email": email, "quotaGb": quotaGb}, ClientIPFromRequest(r), now)
 		if err := tx.Commit(); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -783,6 +815,9 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		var dto *MemberDto
 		if created != nil {
 			d := mapMemberRow(*created, true)
+			if tr, err := srv.store.LoadMemberTrafficDto(*created, time.Now()); err == nil {
+				d.Traffic = tr
+			}
 			dto = &d
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -847,6 +882,16 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		if body.Notes != nil {
 			notes = truncateRunes(*body.Notes, 200)
 		}
+		quotaGb := existing.quotaGb
+		if body.QuotaGb != nil {
+			q, ok := validateMemberQuotaGB(*body.QuotaGb)
+			if !ok {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "流量配额需为 -1（默认）、0（不限）或 1 ~ 100000 GB"})
+				return
+			}
+			quotaGb = q
+		}
+		quotaChanged := quotaGb != existing.quotaGb
 
 		nextSV := existing.sessionVersion
 		action := "member_update"
@@ -864,6 +909,12 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			action = "role_change"
 			detail["fromRole"] = existing.roleID
 			detail["toRole"] = roleID
+		} else if quotaChanged {
+			action = "quota_change"
+		}
+		if quotaChanged {
+			detail["fromQuotaGb"] = existing.quotaGb
+			detail["toQuotaGb"] = quotaGb
 		}
 
 		nextProxyUser := strings.TrimSpace(existing.proxyUser)
@@ -884,7 +935,7 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			nextRes = ""
 		}
 
-		proxyChanged := status != existing.status || nextProxyUser != existing.proxyUser || nextStd != existing.proxyPassStd || nextRes != existing.proxyPassRes
+		proxyChanged := status != existing.status || nextProxyUser != existing.proxyUser || nextStd != existing.proxyPassStd || nextRes != existing.proxyPassRes || (quotaChanged && srv.store.QuotaEnforceEnabled())
 
 		now := time.Now().UnixMilli()
 		tx, err := srv.store.db.Begin()
@@ -893,8 +944,8 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		_, err = tx.Exec(
-			`UPDATE members SET kind=?, name=?, email=?, status=?, role_id=?, session_version=?, proxy_user=?, proxy_pass_std=?, proxy_pass_res=?, notes=?, updated_at=? WHERE id=?`,
-			kind, name, nullIfEmpty(email), status, roleID, nextSV, nextProxyUser, nextStd, nextRes, notes, now, id,
+			`UPDATE members SET kind=?, name=?, email=?, status=?, role_id=?, session_version=?, proxy_user=?, proxy_pass_std=?, proxy_pass_res=?, notes=?, quota_gb=?, updated_at=? WHERE id=?`,
+			kind, name, nullIfEmpty(email), status, roleID, nextSV, nextProxyUser, nextStd, nextRes, notes, quotaGb, now, id,
 		)
 		if err != nil {
 			_ = tx.Rollback()
@@ -922,6 +973,9 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		var dto *MemberDto
 		if updated != nil {
 			d := mapMemberRow(*updated, true)
+			if tr, err := srv.store.LoadMemberTrafficDto(*updated, time.Now()); err == nil {
+				d.Traffic = tr
+			}
 			dto = &d
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -1038,11 +1092,99 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 		var dto *MemberDto
 		if updated != nil {
 			d := mapMemberRow(*updated, true)
+			if tr, err := srv.store.LoadMemberTrafficDto(*updated, time.Now()); err == nil {
+				d.Traffic = tr
+			}
 			dto = &d
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"member": dto,
 			"sync":   srv.buildSubSyncStatus(),
+		})
+	})
+
+	mux.HandleFunc("POST /api/members/{id}/reset-traffic", func(w http.ResponseWriter, r *http.Request) {
+		if !srv.isAdmin(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "需要管理员权限"})
+			return
+		}
+		id := r.PathValue("id")
+		existing, err := srv.store.GetMemberByID(id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if existing == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "成员不存在"})
+			return
+		}
+
+		nowTime := time.Now()
+		prevTraffic, _ := srv.store.LoadMemberTrafficDto(*existing, nowTime)
+		cycleKey, err := srv.store.ResetMemberCurrentMonthTraffic(id, nowTime)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		_ = srv.store.UpdateSettings(map[string]string{"sub_sync_dirty": "1"})
+		var prevUsed int64
+		if prevTraffic != nil {
+			prevUsed = prevTraffic.UsedBytes
+		}
+		_ = srv.store.InsertMemberAudit("admin", "admin", "quota_reset_usage", id, map[string]any{
+			"cycleKey":      cycleKey,
+			"prevUsedBytes": prevUsed,
+		}, ClientIPFromRequest(r))
+
+		if srv.proxySync != nil {
+			srv.proxySync.MarkChanged(true)
+		}
+		if srv.subSync != nil && srv.subSync.Enabled() {
+			_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
+		}
+		dto := mapMemberRow(*existing, true)
+		if tr, err := srv.store.LoadMemberTrafficDto(*existing, nowTime); err == nil {
+			dto.Traffic = tr
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":       true,
+			"cycleKey": cycleKey,
+			"member":   &dto,
+			"sync":     srv.buildSubSyncStatus(),
+		})
+	})
+
+	mux.HandleFunc("GET /api/members/{id}/traffic", func(w http.ResponseWriter, r *http.Request) {
+		if !srv.isAdmin(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "需要管理员权限"})
+			return
+		}
+		id := r.PathValue("id")
+		existing, err := srv.store.GetMemberByID(id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if existing == nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "成员不存在"})
+			return
+		}
+		days, _ := strconv.Atoi(r.URL.Query().Get("days"))
+		current, err := srv.store.LoadMemberTrafficDto(*existing, time.Now())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		monthly, daily, err := srv.store.LoadMemberTrafficHistory(id, days)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id":      id,
+			"current": current,
+			"monthly": monthly,
+			"daily":   daily,
 		})
 	})
 
@@ -1085,27 +1227,54 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			return
 		}
 		var body struct {
-			AutoProvision *bool   `json:"autoProvision"`
-			DefaultRoleID *string `json:"defaultRoleId"`
+			AutoProvision  *bool    `json:"autoProvision"`
+			DefaultRoleID  *string  `json:"defaultRoleId"`
+			DefaultQuotaGb *float64 `json:"defaultQuotaGb"`
+			QuotaEnforce   *bool    `json:"quotaEnforce"`
 		}
 		if err := readJSON(r, &body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求格式有误"})
 			return
 		}
 		updates := map[string]string{}
+		quotaSettingChanged := false
 		if body.AutoProvision != nil {
 			updates["lark_auto_provision"] = boolToBit(*body.AutoProvision)
 		}
 		if body.DefaultRoleID != nil && strings.TrimSpace(*body.DefaultRoleID) != "" {
 			updates["default_member_role"] = strings.TrimSpace(*body.DefaultRoleID)
 		}
+		if body.DefaultQuotaGb != nil {
+			q, ok := validateDefaultQuotaGB(*body.DefaultQuotaGb)
+			if !ok {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "默认月配额需为 0（不限）或 1 ~ 100000 GB"})
+				return
+			}
+			updates["default_member_quota_gb"] = strconv.FormatFloat(q, 'f', -1, 64)
+			updates["sub_sync_dirty"] = "1"
+			quotaSettingChanged = true
+		}
+		if body.QuotaEnforce != nil {
+			updates["quota_enforce_enabled"] = boolToBit(*body.QuotaEnforce)
+			quotaSettingChanged = true
+		}
 		if err := srv.store.UpdateSettings(updates); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
+		if quotaSettingChanged {
+			if srv.proxySync != nil {
+				srv.proxySync.MarkChanged(true)
+			}
+			if body.DefaultQuotaGb != nil && srv.subSync != nil && srv.subSync.Enabled() {
+				_ = srv.subSync.TriggerAndWait(r.Context(), 1500*time.Millisecond)
+			}
+		}
 		_ = srv.store.InsertMemberAudit("admin", "admin", "member_settings_update", "", map[string]any{
-			"autoProvision": srv.store.GetSetting("lark_auto_provision") == "1",
-			"defaultRoleId": srv.store.GetSetting("default_member_role"),
+			"autoProvision":  srv.store.GetSetting("lark_auto_provision") == "1",
+			"defaultRoleId":  srv.store.GetSetting("default_member_role"),
+			"defaultQuotaGb": srv.store.DefaultMemberQuotaGB(),
+			"quotaEnforce":   srv.store.QuotaEnforceEnabled(),
 		}, ClientIPFromRequest(r))
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sync": srv.buildSubSyncStatus()})
 	})

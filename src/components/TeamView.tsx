@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowUpDown,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   ClipboardList,
   Copy,
   Download,
+  Gauge,
   History,
   KeyRound,
   Laptop,
@@ -15,6 +17,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Server,
   ShieldCheck,
@@ -31,13 +34,15 @@ import type {
   MemberDto,
   MemberKind,
   MemberStatus,
+  MemberTrafficDailyRow,
+  MemberTrafficMonthlyRow,
   ProxySyncOverviewDto,
   SubHitDto,
   SubRoleDto,
   SubSyncStatusDto,
 } from "../../shared/types";
 import * as api from "../lib/api";
-import { formatRelativeTime } from "../lib/format";
+import { formatBytes, formatRelativeTime } from "../lib/format";
 import { buildSubUrl, copyTextToClipboard, SUB_CLIENTS } from "../lib/qr";
 import { AccessibleModal } from "./AccessibleModal";
 import { GlassSelect } from "./GlassSelect";
@@ -64,12 +69,20 @@ const AUDIT_LABELS: Record<string, string> = {
   rotate_token: "重置订阅链接",
   sync_worker: "手动全量同步",
   legacy_import: "批量迁入旧订阅",
-  member_settings_update: "修改自助开通设置",
+  member_settings_update: "修改团队与配额设置",
   proxy_sync_settings: "调整一人一密同步设置",
   node_proxy_sync_config: "配置节点 AnyTLS 同步",
+  quota_change: "调整流量配额",
+  quota_reset_usage: "重置本月流量",
 };
 
 type MemberFilter = "all" | "human" | "device" | "disabled";
+type QuotaMode = "default" | "custom" | "unlimited";
+
+function formatQuotaLabel(gb: number): string {
+  if (!Number.isFinite(gb) || gb <= 0) return "不限";
+  return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(1)} GB`;
+}
 
 function formatTs(ts: number): string {
   if (!ts) return "—";
@@ -96,8 +109,11 @@ export function TeamView({ onToast }: TeamViewProps) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<MemberFilter>("all");
   const [roleFilter, setRoleFilter] = useState("all");
+  const [sortByTraffic, setSortByTraffic] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+  const [defaultQuotaDraft, setDefaultQuotaDraft] = useState("500");
+  const [quotaSettingsBusy, setQuotaSettingsBusy] = useState(false);
 
   // Create / Edit modal state
   const [formOpen, setFormOpen] = useState(false);
@@ -107,23 +123,28 @@ export function TeamView({ onToast }: TeamViewProps) {
   const [formEmail, setFormEmail] = useState("");
   const [formRoleId, setFormRoleId] = useState("member_basic");
   const [formStatus, setFormStatus] = useState<MemberStatus>("active");
+  const [formQuotaMode, setFormQuotaMode] = useState<QuotaMode>("default");
+  const [formQuotaCustomGb, setFormQuotaCustomGb] = useState("500");
   const [formNotes, setFormNotes] = useState("");
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // Confirm delete / rotate modal
+  // Confirm delete / rotate / resetTraffic modal
   const [confirmAction, setConfirmAction] = useState<
     | { type: "delete"; member: MemberDto }
     | { type: "rotate"; member: MemberDto }
+    | { type: "resetTraffic"; member: MemberDto }
     | null
   >(null);
 
-  // Member Hits & Audit detail modal
+  // Member Hits, Traffic & Audit detail modal
   const [inspectMember, setInspectMember] = useState<MemberDto | null>(null);
   const [hits, setHits] = useState<SubHitDto[]>([]);
   const [hitsLoading, setHitsLoading] = useState(false);
   const [hitsError, setHitsError] = useState("");
   const [memberAudit, setMemberAudit] = useState<MemberAuditDto[]>([]);
+  const [memberMonthlyTraffic, setMemberMonthlyTraffic] = useState<MemberTrafficMonthlyRow[]>([]);
+  const [memberDailyTraffic, setMemberDailyTraffic] = useState<MemberTrafficDailyRow[]>([]);
 
   // Global Audit modal
   const [globalAuditOpen, setGlobalAuditOpen] = useState(false);
@@ -165,6 +186,9 @@ export function TeamView({ onToast }: TeamViewProps) {
       setMembers(res.members);
       setRoles(res.roles);
       setSync(res.sync);
+      if (typeof res.sync.defaultQuotaGb === "number") {
+        setDefaultQuotaDraft(String(res.sync.defaultQuotaGb));
+      }
       if (ov) setProxyOverview(ov);
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载团队列表失败");
@@ -208,7 +232,7 @@ export function TeamView({ onToast }: TeamViewProps) {
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return members.filter((m) => {
+    const list = members.filter((m) => {
       if (filter === "human" && m.kind !== "human") return false;
       if (filter === "device" && m.kind !== "device") return false;
       if (filter === "disabled" && m.status !== "disabled") return false;
@@ -219,20 +243,30 @@ export function TeamView({ onToast }: TeamViewProps) {
       }
       return true;
     });
-  }, [members, filter, roleFilter, search]);
+    if (!sortByTraffic) return list;
+    return [...list].sort((a, b) => (b.traffic?.usedBytes || 0) - (a.traffic?.usedBytes || 0));
+  }, [members, filter, roleFilter, search, sortByTraffic]);
 
   const stats = useMemo(() => {
     let active = 0;
     let humans = 0;
     let devices = 0;
     let larkBound = 0;
+    let totalUsedBytes = 0;
+    let totalResBytes = 0;
+    let exceededCount = 0;
     for (const m of members) {
       if (m.status === "active") active++;
       if (m.kind === "device") devices++;
       else humans++;
       if (m.larkBound) larkBound++;
+      if (m.traffic) {
+        totalUsedBytes += m.traffic.usedBytes || 0;
+        totalResBytes += (m.traffic.resUp || 0) + (m.traffic.resDown || 0);
+        if (m.traffic.exceeded) exceededCount++;
+      }
     }
-    return { total: members.length, active, humans, devices, larkBound };
+    return { total: members.length, active, humans, devices, larkBound, totalUsedBytes, totalResBytes, exceededCount };
   }, [members]);
 
   const setRowBusy = (id: string, val: boolean) => {
@@ -253,14 +287,55 @@ export function TeamView({ onToast }: TeamViewProps) {
     }
   };
 
-  const handleUpdateSettings = async (patch: { autoProvision?: boolean; defaultRoleId?: string }) => {
+  const handleUpdateSettings = async (patch: {
+    autoProvision?: boolean;
+    defaultRoleId?: string;
+    defaultQuotaGb?: number;
+    quotaEnforce?: boolean;
+  }) => {
+    const isQuotaChange = patch.defaultQuotaGb !== undefined || patch.quotaEnforce !== undefined;
+    if (isQuotaChange) setQuotaSettingsBusy(true);
     try {
       const res = await api.updateMemberSettings(patch);
       setSync(res.sync);
-      onToast("自助开通配置已更新");
+      if (typeof res.sync.defaultQuotaGb === "number") {
+        setDefaultQuotaDraft(String(res.sync.defaultQuotaGb));
+      }
+      if (isQuotaChange) {
+        const fresh = await api.fetchMembers(false);
+        setMembers(fresh.members);
+        setSync(fresh.sync);
+        void loadProxyStatus();
+        if (patch.quotaEnforce !== undefined) {
+          onToast(
+            patch.quotaEnforce
+              ? "已开启「超额自动断自建节点」，超额成员将在几秒内自动停用自建通道"
+              : "已切回「仅标红提醒不断网」，超额成员可继续正常使用",
+          );
+        } else {
+          onToast(
+            patch.defaultQuotaGb === 0
+              ? "已将默认月配额设为「不限流量」"
+              : `已将默认月配额更新为 ${patch.defaultQuotaGb} GB`,
+          );
+        }
+      } else {
+        onToast("自助开通配置已更新");
+      }
     } catch (err) {
       onToast(err instanceof Error ? err.message : "保存失败", "error");
+    } finally {
+      if (isQuotaChange) setQuotaSettingsBusy(false);
     }
+  };
+
+  const handleSaveDefaultQuota = () => {
+    const parsed = Number(defaultQuotaDraft.trim());
+    if (!Number.isFinite(parsed) || (parsed !== 0 && (parsed < 1 || parsed > 100000))) {
+      onToast("默认月配额请填 0（不限）或 1 ~ 100000 之间的数字", "error");
+      return;
+    }
+    void handleUpdateSettings({ defaultQuotaGb: Math.round(parsed * 100) / 100 });
   };
 
   const handleBackfillProxyCreds = async () => {
@@ -319,6 +394,8 @@ export function TeamView({ onToast }: TeamViewProps) {
     setFormEmail("");
     setFormRoleId(sync?.defaultRoleId || roleOptions[0]?.value || "member_basic");
     setFormStatus("active");
+    setFormQuotaMode("default");
+    setFormQuotaCustomGb(String(sync?.defaultQuotaGb || 500));
     setFormNotes("");
     setFormError("");
     setFormOpen(true);
@@ -331,6 +408,17 @@ export function TeamView({ onToast }: TeamViewProps) {
     setFormEmail(m.email || "");
     setFormRoleId(m.roleId);
     setFormStatus(m.status);
+    const q = m.quotaGb ?? -1;
+    if (q === 0) {
+      setFormQuotaMode("unlimited");
+      setFormQuotaCustomGb(String(sync?.defaultQuotaGb || 500));
+    } else if (q > 0) {
+      setFormQuotaMode("custom");
+      setFormQuotaCustomGb(String(q));
+    } else {
+      setFormQuotaMode("default");
+      setFormQuotaCustomGb(String(sync?.defaultQuotaGb || 500));
+    }
     setFormNotes(m.notes || "");
     setFormError("");
     setFormOpen(true);
@@ -342,6 +430,17 @@ export function TeamView({ onToast }: TeamViewProps) {
       setFormError("名称不能为空");
       return;
     }
+    let quotaGb = -1;
+    if (formQuotaMode === "unlimited") {
+      quotaGb = 0;
+    } else if (formQuotaMode === "custom") {
+      const parsed = Number(formQuotaCustomGb.trim());
+      if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100000) {
+        setFormError("自定义月配额需为 1 ~ 100000 之间的数字（单位 GB）");
+        return;
+      }
+      quotaGb = Math.round(parsed * 100) / 100;
+    }
     setFormBusy(true);
     setFormError("");
     try {
@@ -352,6 +451,7 @@ export function TeamView({ onToast }: TeamViewProps) {
         roleId: formRoleId,
         status: formStatus,
         notes: formNotes.trim(),
+        quotaGb,
       };
       if (editing) {
         const res = await api.updateMember(editing.id, payload);
@@ -437,6 +537,13 @@ export function TeamView({ onToast }: TeamViewProps) {
         setSync(res.sync);
         void loadProxyStatus();
         onToast(`已删除「${member.name}」并通知全部节点吊销代理密码`);
+      } else if (type === "resetTraffic") {
+        const res = await api.resetMemberTraffic(member.id);
+        setMembers((prev) => prev.map((x) => (x.id === member.id ? res.member : x)));
+        setSync(res.sync);
+        setInspectMember((cur) => (cur?.id === member.id ? res.member : cur));
+        void loadProxyStatus();
+        onToast(`已清空「${member.name}」${res.cycleKey} 本月自建流量统计`);
       } else {
         const res = await api.rotateMemberToken(member.id);
         setMembers((prev) => prev.map((x) => (x.id === member.id ? res.member : x)));
@@ -457,11 +564,14 @@ export function TeamView({ onToast }: TeamViewProps) {
     setHits([]);
     setHitsError("");
     setMemberAudit([]);
+    setMemberMonthlyTraffic([]);
+    setMemberDailyTraffic([]);
     setHitsLoading(true);
     try {
-      const [hitsRes, auditRes] = await Promise.allSettled([
+      const [hitsRes, auditRes, trafficRes] = await Promise.allSettled([
         api.fetchMemberHits(m.id),
         api.fetchMemberAudit(m.id, 30),
+        api.fetchMemberTraffic(m.id, 14),
       ]);
       if (hitsRes.status === "fulfilled") {
         setHits(hitsRes.value.hits);
@@ -470,6 +580,11 @@ export function TeamView({ onToast }: TeamViewProps) {
       }
       if (auditRes.status === "fulfilled") {
         setMemberAudit(auditRes.value.logs);
+      }
+      if (trafficRes.status === "fulfilled") {
+        setMemberMonthlyTraffic(trafficRes.value.monthly);
+        setMemberDailyTraffic(trafficRes.value.daily);
+        setInspectMember((cur) => (cur?.id === m.id ? { ...cur, traffic: trafficRes.value.current } : cur));
       }
     } finally {
       setHitsLoading(false);
@@ -703,6 +818,96 @@ export function TeamView({ onToast }: TeamViewProps) {
           </div>
         )}
 
+        {/* Monthly Quota & Traffic Policy Row */}
+        {sync && (
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#0f172a]/[0.07] pt-3.5 text-[12.5px]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Gauge className="h-4 w-4 text-[#0058c4]" aria-hidden="true" />
+              <span className="font-medium text-[#111827]">
+                本月自建流量
+                {sync.trafficCycleKey ? (
+                  <span className="ml-1.5 rounded bg-[#0f172a]/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-[#414d61]">
+                    {sync.trafficCycleKey}
+                  </span>
+                ) : null}
+              </span>
+              <span className="font-mono-num font-semibold text-[#111827]">
+                {formatBytes(stats.totalUsedBytes)}
+              </span>
+              {stats.totalResBytes > 0 && (
+                <span className="rounded-full bg-[#FF9500]/14 px-2 py-0.5 font-mono-num text-[11px] font-medium text-[#7a3600]">
+                  含家宽 {formatBytes(stats.totalResBytes)}
+                </span>
+              )}
+              {stats.exceededCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#dc2626]/12 px-2 py-0.5 text-[11px] font-semibold text-[#b91c1c]">
+                  <AlertTriangle className="h-3 w-3" />
+                  {stats.exceededCount} 人超额
+                </span>
+              )}
+              <span className="text-[11.5px] text-[#566176]">
+                每月 1 日 00:00 重置 · 不含印度与公司内网
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3.5">
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="default-quota-gb-input" className="text-[#414d61]">
+                  默认月配额
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="default-quota-gb-input"
+                    type="number"
+                    min={0}
+                    max={100000}
+                    step="1"
+                    value={defaultQuotaDraft}
+                    onChange={(e) => setDefaultQuotaDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSaveDefaultQuota();
+                      }
+                    }}
+                    title="0 表示默认不限流量"
+                    className="liquid-input h-8 w-20 rounded-[10px] pr-7 pl-2.5 text-right font-mono-num text-[12.5px] font-medium text-[#111827]"
+                  />
+                  <span className="pointer-events-none absolute right-2 text-[11px] text-[#566176]">GB</span>
+                </div>
+                {Number(defaultQuotaDraft) !== (sync.defaultQuotaGb ?? 500) && (
+                  <button
+                    type="button"
+                    disabled={quotaSettingsBusy}
+                    onClick={handleSaveDefaultQuota}
+                    className="liquid-btn-primary inline-flex h-8 items-center rounded-full px-3 text-[11.5px] font-medium disabled:opacity-50"
+                  >
+                    保存
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <InkSwitch
+                  label="超额自动断自建节点"
+                  checked={Boolean(sync.quotaEnforce)}
+                  disabled={quotaSettingsBusy}
+                  onChange={(v) => void handleUpdateSettings({ quotaEnforce: v })}
+                />
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    sync.quotaEnforce
+                      ? "bg-[#dc2626]/12 text-[#b91c1c]"
+                      : "bg-[#0058c4]/10 text-[#0058c4]"
+                  }`}
+                >
+                  {sync.quotaEnforce ? "超额断网" : "仅标红不断网"}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {sync?.lastError && (
           <div className="mt-3 rounded-[12px] bg-[#dc2626]/10 px-3.5 py-2 text-[12px] text-[#b91c1c]">
             最近同步错误：{sync.lastError}
@@ -907,15 +1112,30 @@ export function TeamView({ onToast }: TeamViewProps) {
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadData(true)}
-          disabled={loading}
-          className="liquid-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-[#0058c4]" : ""}`} />
-          <span>刷新列表</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSortByTraffic((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition ${
+              sortByTraffic
+                ? "liquid-btn-primary"
+                : "liquid-btn text-[#3d4350]"
+            }`}
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            <span>{sortByTraffic ? "已按流量降序" : "按流量排行"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void loadData(true)}
+            disabled={loading}
+            className="liquid-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin text-[#0058c4]" : ""}`} />
+            <span>刷新列表</span>
+          </button>
+        </div>
       </section>
 
       {error && (
@@ -945,12 +1165,13 @@ export function TeamView({ onToast }: TeamViewProps) {
           <table className="w-full text-left text-[13px]">
             <thead className="bg-[#0f172a]/[0.028] text-[12px] text-[#414d61]">
               <tr>
-                <th className="rounded-l-[10px] px-3.5 py-2.5 font-medium">成员 / 设备</th>
-                <th className="px-3.5 py-2.5 font-medium">套餐模板</th>
-                <th className="px-3.5 py-2.5 font-medium">状态</th>
-                <th className="px-3.5 py-2.5 font-medium">订阅链接</th>
-                <th className="px-3.5 py-2.5 font-medium">最近登录</th>
-                <th className="rounded-r-[10px] px-3.5 py-2.5 text-right font-medium">操作</th>
+                <th className="whitespace-nowrap rounded-l-[10px] px-2.5 py-2.5 font-medium">成员 / 设备</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">套餐模板</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">状态</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">本月自建流量</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">订阅链接</th>
+                <th className="whitespace-nowrap px-2.5 py-2.5 font-medium">最近登录</th>
+                <th className="whitespace-nowrap rounded-r-[10px] px-2.5 py-2.5 text-right font-medium">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -965,8 +1186,8 @@ export function TeamView({ onToast }: TeamViewProps) {
                       disabled ? "opacity-65" : ""
                     }`}
                   >
-                    <td className="px-3.5 py-3">
-                      <div className="flex items-center gap-2.5">
+                    <td className="px-2.5 py-3">
+                      <div className="flex items-center gap-2">
                         {m.avatarUrl ? (
                           <img
                             src={m.avatarUrl}
@@ -1010,14 +1231,14 @@ export function TeamView({ onToast }: TeamViewProps) {
                       </div>
                     </td>
 
-                    <td className="px-3.5 py-3">
-                      <div className="flex items-center gap-1.5">
+                    <td className="px-2.5 py-3">
+                      <div className="flex items-center gap-1">
                         <select
                           aria-label={`${m.name} 套餐模板`}
                           disabled={busy}
                           value={m.roleId}
                           onChange={(e) => void handleQuickRoleChange(m, e.target.value)}
-                          className="liquid-input h-8 rounded-[10px] px-2.5 text-[12.5px] font-medium text-[#111827] disabled:opacity-50"
+                          className="liquid-input h-8 max-w-[136px] rounded-[10px] px-2 text-[12px] font-medium text-[#111827] disabled:opacity-50"
                         >
                           {roleOptions.map((o) => (
                             <option key={o.value} value={o.value}>
@@ -1036,7 +1257,7 @@ export function TeamView({ onToast }: TeamViewProps) {
                       </div>
                     </td>
 
-                    <td className="px-3.5 py-3">
+                    <td className="whitespace-nowrap px-2.5 py-3">
                       <button
                         type="button"
                         role="switch"
@@ -1044,7 +1265,7 @@ export function TeamView({ onToast }: TeamViewProps) {
                         aria-label={`切换 ${m.name} 启用状态`}
                         disabled={busy}
                         onClick={() => void handleToggleStatus(m, disabled)}
-                        className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[12px] font-medium transition disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium transition disabled:opacity-50 ${
                           disabled
                             ? "bg-[#dc2626]/10 text-[#b91c1c] hover:bg-[#dc2626]/16"
                             : "bg-[#34C759]/16 text-[#0f5226] hover:bg-[#34C759]/24"
@@ -1052,21 +1273,111 @@ export function TeamView({ onToast }: TeamViewProps) {
                       >
                         <span
                           aria-hidden="true"
-                          className={`h-2 w-2 rounded-full ${disabled ? "bg-[#dc2626]" : "bg-[#34C759]"}`}
+                          className={`h-2 w-2 shrink-0 rounded-full ${disabled ? "bg-[#dc2626]" : "bg-[#34C759]"}`}
                         />
                         <span>{disabled ? "已停用" : "正常"}</span>
                       </button>
                     </td>
 
-                    <td className="px-3.5 py-3">
-                      <div className="flex items-center gap-1.5">
-                        <code className="rounded bg-[#0f172a]/[0.05] px-2 py-0.5 font-mono text-[11.5px] text-[#3d4350]">
+                    <td className="whitespace-nowrap px-2.5 py-3">
+                      {(() => {
+                        const tr = m.traffic;
+                        const used = tr?.usedBytes ?? 0;
+                        const effGb = tr?.effectiveQuotaGb ?? sync?.defaultQuotaGb ?? 500;
+                        const isUnlimited = effGb <= 0;
+                        const pct = tr?.usagePct ?? 0;
+                        const clampedPct = Math.min(100, Math.max(0, pct));
+                        const resBytes = (tr?.resUp ?? 0) + (tr?.resDown ?? 0);
+                        const stdBytes = (tr?.stdUp ?? 0) + (tr?.stdDown ?? 0);
+                        const barColor = tr?.exceeded
+                          ? "bg-[#dc2626]"
+                          : pct >= 80
+                            ? "bg-[#d97706]"
+                            : "bg-[#0058c4]";
+                        return (
+                          <div className="min-w-[172px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-baseline gap-1 whitespace-nowrap font-mono-num text-[12px]">
+                                <span
+                                  className={`font-semibold ${
+                                    tr?.exceeded ? "text-[#b91c1c]" : "text-[#111827]"
+                                  }`}
+                                >
+                                  {formatBytes(used)}
+                                </span>
+                                <span className="text-[11px] text-[#566176]">
+                                  / {isUnlimited ? "不限" : formatQuotaLabel(effGb)}
+                                </span>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                {tr?.enforced ? (
+                                  <span className="whitespace-nowrap rounded-full bg-[#dc2626]/14 px-1.5 py-0.5 text-[10px] font-semibold text-[#b91c1c]">
+                                    已断线
+                                  </span>
+                                ) : tr?.exceeded ? (
+                                  <span className="whitespace-nowrap rounded-full bg-[#dc2626]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#b91c1c]">
+                                    已超额
+                                  </span>
+                                ) : (m.quotaGb ?? -1) >= 0 ? (
+                                  <span className="whitespace-nowrap rounded-full bg-[#0f172a]/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-[#414d61]">
+                                    {(m.quotaGb ?? -1) === 0 ? "不限" : "自定义"}
+                                  </span>
+                                ) : null}
+                                {used > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => setConfirmAction({ type: "resetTraffic", member: m })}
+                                    title="清零本月自建流量"
+                                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[#566176] transition hover:bg-[#0f172a]/[0.07] hover:text-[#111827] disabled:opacity-40"
+                                  >
+                                    <RotateCcw className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {!isUnlimited && (
+                              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#0f172a]/[0.08]">
+                                <div
+                                  className={`h-full rounded-full transition-[width] duration-300 ${barColor}`}
+                                  style={{ width: `${clampedPct}%` }}
+                                />
+                              </div>
+                            )}
+
+                            <div className="mt-1 flex items-center justify-between gap-2 whitespace-nowrap text-[11px] text-[#566176]">
+                              {resBytes > 0 ? (
+                                <span className="font-mono-num">
+                                  常规 {formatBytes(stdBytes)} · 家宽 {formatBytes(resBytes)}
+                                </span>
+                              ) : used > 0 ? (
+                                <span className="font-mono-num">
+                                  ↑ {formatBytes((tr?.stdUp ?? 0) + (tr?.resUp ?? 0))} · ↓ {formatBytes((tr?.stdDown ?? 0) + (tr?.resDown ?? 0))}
+                                </span>
+                              ) : (
+                                <span>本月暂无自建流量</span>
+                              )}
+                              {!isUnlimited && used > 0 && (
+                                <span className={`font-mono-num ${tr?.exceeded ? "font-semibold text-[#b91c1c]" : ""}`}>
+                                  {pct >= 10 ? `${pct.toFixed(0)}%` : `${pct.toFixed(1)}%`}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </td>
+
+                    <td className="whitespace-nowrap px-2.5 py-3">
+                      <div className="flex items-center gap-1">
+                        <code className="whitespace-nowrap rounded bg-[#0f172a]/[0.05] px-1.5 py-0.5 font-mono text-[11px] text-[#3d4350]">
                           {m.subTokenHint}
                         </code>
                         {m.hasProxyPassStd && (
                           <span
                             title={`独立 AnyTLS 账号：${m.proxyUser || ""}${m.hasProxyPassRes ? "（含独立家宽密码）" : ""}`}
-                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                            className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
                               m.hasProxyPassRes
                                 ? "bg-[#FF9500]/16 text-[#7a3600]"
                                 : "bg-[#0058c4]/10 text-[#0058c4]"
@@ -1095,11 +1406,11 @@ export function TeamView({ onToast }: TeamViewProps) {
                       </div>
                     </td>
 
-                    <td className="whitespace-nowrap px-3.5 py-3 text-[12px] text-[#414d61]">
+                    <td className="whitespace-nowrap px-2.5 py-3 text-[11.5px] text-[#414d61]">
                       {m.lastLoginAt ? formatTs(m.lastLoginAt) : "—"}
                     </td>
 
-                    <td className="whitespace-nowrap px-3.5 py-3 text-right">
+                    <td className="whitespace-nowrap px-2.5 py-3 text-right">
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
@@ -1232,6 +1543,61 @@ export function TeamView({ onToast }: TeamViewProps) {
               </label>
             </div>
 
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#414d61]">月流量配额（自建 + 家宽）</span>
+                {editing?.traffic && (
+                  <span className="font-mono-num text-[11.5px] text-[#566176]">
+                    本月已用 {formatBytes(editing.traffic.usedBytes)}
+                  </span>
+                )}
+              </div>
+              <div className="liquid-segment-track mt-1 grid grid-cols-3 gap-1 rounded-[12px] p-1">
+                <button
+                  type="button"
+                  onClick={() => setFormQuotaMode("default")}
+                  className={`min-h-[32px] rounded-[9px] text-[12px] font-medium ${
+                    formQuotaMode === "default" ? "liquid-segment-thumb font-semibold text-[#111827]" : "text-[#3d4350]"
+                  }`}
+                >
+                  默认 ({formatQuotaLabel(sync?.defaultQuotaGb ?? 500)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormQuotaMode("custom")}
+                  className={`min-h-[32px] rounded-[9px] text-[12px] font-medium ${
+                    formQuotaMode === "custom" ? "liquid-segment-thumb font-semibold text-[#111827]" : "text-[#3d4350]"
+                  }`}
+                >
+                  自定义 GB
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormQuotaMode("unlimited")}
+                  className={`min-h-[32px] rounded-[9px] text-[12px] font-medium ${
+                    formQuotaMode === "unlimited" ? "liquid-segment-thumb font-semibold text-[#111827]" : "text-[#3d4350]"
+                  }`}
+                >
+                  不限流量
+                </button>
+              </div>
+              {formQuotaMode === "custom" && (
+                <div className="relative mt-2 flex items-center">
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    step="1"
+                    value={formQuotaCustomGb}
+                    onChange={(e) => setFormQuotaCustomGb(e.target.value)}
+                    placeholder="例如：200"
+                    className="liquid-input w-full rounded-[12px] py-2 pr-10 pl-3 font-mono-num text-[13.5px]"
+                  />
+                  <span className="pointer-events-none absolute right-3 text-[12px] text-[#566176]">GB / 月</span>
+                </div>
+              )}
+            </div>
+
             <label className="block">
               <span className="text-[#414d61]">备注</span>
               <input
@@ -1275,12 +1641,16 @@ export function TeamView({ onToast }: TeamViewProps) {
             <h3 className="text-[16.5px] font-semibold text-[#111827]">
               {confirmAction.type === "delete"
                 ? `确认删除「${confirmAction.member.name}」？`
-                : `重置「${confirmAction.member.name}」的订阅链接？`}
+                : confirmAction.type === "resetTraffic"
+                  ? `清空「${confirmAction.member.name}」本月流量？`
+                  : `重置「${confirmAction.member.name}」的订阅链接？`}
             </h3>
             <p className="mt-2 text-[13px] leading-relaxed text-[#3d4350]">
               {confirmAction.type === "delete"
                 ? "删除后将立即从 Cloudflare Worker 与全部 AnyTLS VPS 移除该成员（1 分钟内全网断线）。若只是暂停权限，建议直接关闭「状态」开关。"
-                : "重置后原订阅链接及旧 AnyTLS 代理密码将同步吊销（1 分钟内全网生效），对方需刷新订阅或打开 /me 获取新链接。"}
+                : confirmAction.type === "resetTraffic"
+                  ? `将清零该成员 ${confirmAction.member.traffic?.cycleKey || "本月"} 的自建已用流量统计（当前已用 ${formatBytes(confirmAction.member.traffic?.usedBytes ?? 0)}）。如因超额被断线，清零后会自动恢复自建节点。`
+                  : "重置后原订阅链接及旧 AnyTLS 代理密码将同步吊销（1 分钟内全网生效），对方需刷新订阅或打开 /me 获取新链接。"}
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -1293,9 +1663,17 @@ export function TeamView({ onToast }: TeamViewProps) {
               <button
                 type="button"
                 onClick={() => void handleConfirmAction()}
-                className="inline-flex min-h-[40px] items-center rounded-full bg-[#dc2626] px-5 text-[13px] font-medium text-white transition hover:bg-[#b91c1c]"
+                className={`inline-flex min-h-[40px] items-center rounded-full px-5 text-[13px] font-medium text-white transition ${
+                  confirmAction.type === "resetTraffic"
+                    ? "bg-[#0058c4] hover:bg-[#004499]"
+                    : "bg-[#dc2626] hover:bg-[#b91c1c]"
+                }`}
               >
-                {confirmAction.type === "delete" ? "确认删除" : "确认重置"}
+                {confirmAction.type === "delete"
+                  ? "确认删除"
+                  : confirmAction.type === "resetTraffic"
+                    ? "确认清零"
+                    : "确认重置"}
               </button>
             </div>
           </div>
@@ -1373,6 +1751,74 @@ export function TeamView({ onToast }: TeamViewProps) {
             </div>
 
             <div className="mt-4 flex-1 space-y-5 overflow-y-auto pr-1">
+              {inspectMember.traffic && (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-[13px] font-semibold text-[#111827]">
+                      自建流量明细（{inspectMember.traffic.cycleKey} · 每月 1 日重置）
+                    </h4>
+                    {inspectMember.traffic.usedBytes > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmAction({ type: "resetTraffic", member: inspectMember })}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#0f172a]/[0.06] px-2.5 py-1 text-[11.5px] font-medium text-[#3d4350] transition hover:bg-[#0f172a]/[0.1] hover:text-[#111827]"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>清零本月</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
+                    <div className="rounded-[12px] bg-[#0f172a]/[0.035] px-3 py-2">
+                      <div className="text-[11px] text-[#566176]">本月合计 / 配额</div>
+                      <div className="mt-0.5 font-mono-num font-semibold text-[#111827]">
+                        {formatBytes(inspectMember.traffic.usedBytes)} /{" "}
+                        {inspectMember.traffic.effectiveQuotaGb <= 0
+                          ? "不限"
+                          : formatQuotaLabel(inspectMember.traffic.effectiveQuotaGb)}
+                      </div>
+                    </div>
+                    <div className="rounded-[12px] bg-[#0f172a]/[0.035] px-3 py-2">
+                      <div className="text-[11px] text-[#566176]">常规线路（上/下）</div>
+                      <div className="mt-0.5 font-mono-num font-semibold text-[#111827]">
+                        {formatBytes(inspectMember.traffic.stdUp + inspectMember.traffic.stdDown)}
+                      </div>
+                    </div>
+                    <div className="rounded-[12px] bg-[#0f172a]/[0.035] px-3 py-2">
+                      <div className="text-[11px] text-[#566176]">美西家宽（上/下）</div>
+                      <div className="mt-0.5 font-mono-num font-semibold text-[#111827]">
+                        {formatBytes(inspectMember.traffic.resUp + inspectMember.traffic.resDown)}
+                      </div>
+                    </div>
+                  </div>
+                  {memberDailyTraffic.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {memberDailyTraffic.slice(0, 7).map((d) => (
+                        <span
+                          key={d.dayKey}
+                          className="rounded-full bg-[#0f172a]/[0.04] px-2.5 py-0.5 font-mono-num text-[11px] text-[#414d61]"
+                        >
+                          {d.dayKey.slice(5)} · {formatBytes(d.usedBytes)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {memberMonthlyTraffic.length > 1 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-[#566176]">
+                      <span>历史月份：</span>
+                      {memberMonthlyTraffic.slice(1, 7).map((mo) => (
+                        <span
+                          key={mo.cycleKey}
+                          className="rounded bg-[#0f172a]/[0.04] px-1.5 py-0.5 font-mono-num"
+                        >
+                          {mo.cycleKey} {formatBytes(mo.usedBytes)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <h4 className="text-[13px] font-semibold text-[#111827]">近期客户端拉取记录（来自 Worker 边缘）</h4>
                 {hitsLoading ? (

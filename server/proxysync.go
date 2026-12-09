@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"path/filepath"
 	"regexp"
@@ -25,11 +26,13 @@ var (
 )
 
 type cachedNodeHash struct {
-	version    uint64
-	configJSON string
-	keepLegacy bool
-	hash       string
-	cachedAt   time.Time
+	version      uint64
+	configJSON   string
+	keepLegacy   bool
+	quotaEnforce bool
+	cycleKey     string
+	hash         string
+	cachedAt     time.Time
 }
 
 // ProxySyncCoordinator computes per-node AnyTLS user snapshots, enforces least-privilege
@@ -174,10 +177,24 @@ func ValidateAndNormalizeProxySyncConfig(in ProxySyncConfigDto) (ProxySyncConfig
 		ResSniffAuthRule: in.ResSniffAuthRule,
 		LegacyStdUsers:   sanitizeStringList(in.LegacyStdUsers),
 		LegacyResUsers:   sanitizeStringList(in.LegacyResUsers),
+		StatsListen:      strings.TrimSpace(in.StatsListen),
 		StaggerSec:       clampInt(in.StaggerSec, 0, 120),
 	}
 	if !cfg.Enabled && cfg.ConfigPath == "" && cfg.ServiceName == "" {
 		return cfg, nil
+	}
+	if cfg.StatsListen != "" {
+		host, portStr, err := net.SplitHostPort(cfg.StatsListen)
+		if err != nil {
+			return cfg, errors.New("statsListen 必须是 host:port 格式（例如 127.0.0.1:10085）")
+		}
+		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
+			return cfg, errors.New("statsListen 仅允许绑定回环地址（127.0.0.1 / ::1 / localhost）")
+		}
+		port, err := strconv.Atoi(portStr)
+		if err != nil || port < 1 || port > 65535 {
+			return cfg, errors.New("statsListen 端口必须在 1 ~ 65535 之间")
+		}
 	}
 	if !reSafeServiceName.MatchString(cfg.ServiceName) {
 		return cfg, errors.New("serviceName 仅允许字母、数字及 @._-")
@@ -415,6 +432,19 @@ func (c *ProxySyncCoordinator) BuildNodeProxyUsers(node *nodeRow) (*AgentProxyUs
 		return nil, err
 	}
 
+	enforceQuota := c.store.QuotaEnforceEnabled()
+	var (
+		defaultQuotaGB float64
+		trafficMap     map[string]memberTrafficRaw
+	)
+	if enforceQuota {
+		defaultQuotaGB = c.store.DefaultMemberQuotaGB()
+		trafficMap, err = c.store.LoadCycleTrafficMap(trafficCycleKey(c.now()))
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	stdUsers := make([]ProxyUserEntry, 0, len(members))
 	resUsers := make([]ProxyUserEntry, 0)
 	seenPasswords := make(map[string]string, len(members)*2)
@@ -423,6 +453,12 @@ func (c *ProxySyncCoordinator) BuildNodeProxyUsers(node *nodeRow) (*AgentProxyUs
 	for _, m := range members {
 		if m.status != "active" {
 			continue
+		}
+		if enforceQuota {
+			effBytes := QuotaGBToBytes(ResolveEffectiveQuotaGB(m.quotaGb, defaultQuotaGB))
+			if effBytes > 0 && trafficMap[m.id].TotalBytes() >= effBytes {
+				continue
+			}
 		}
 		pu := strings.TrimSpace(m.proxyUser)
 		pStd := strings.TrimSpace(m.proxyPassStd)
@@ -457,6 +493,10 @@ func (c *ProxySyncCoordinator) BuildNodeProxyUsers(node *nodeRow) (*AgentProxyUs
 	sort.Slice(stdUsers, func(i, j int) bool { return stdUsers[i].Name < stdUsers[j].Name })
 	sort.Slice(resUsers, func(i, j int) bool { return resUsers[i].Name < resUsers[j].Name })
 
+	statsListen := normCfg.StatsListen
+	if statsListen == "" {
+		statsListen = defaultStatsListen
+	}
 	resp := &AgentProxyUsersResponse{
 		ServiceName:      normCfg.ServiceName,
 		SingBoxBin:       normCfg.SingBoxBin,
@@ -468,6 +508,7 @@ func (c *ProxySyncCoordinator) BuildNodeProxyUsers(node *nodeRow) (*AgentProxyUs
 		KeepLegacy:       c.KeepLegacy(),
 		LegacyStdUsers:   normCfg.LegacyStdUsers,
 		LegacyResUsers:   nil,
+		StatsListen:      statsListen,
 		StdUsers:         stdUsers,
 		ResUsers:         resUsers,
 	}
@@ -497,6 +538,8 @@ func (c *ProxySyncCoordinator) EffectiveHashForNode(node *nodeRow) (string, int)
 
 	now := c.now()
 	keepLegacy := c.KeepLegacy()
+	quotaEnforce := c.store.QuotaEnforceEnabled()
+	cycleKey := trafficCycleKey(now)
 	c.mu.Lock()
 	curVer := c.snapVersion
 	cached, ok := c.hashCache[node.id]
@@ -504,7 +547,8 @@ func (c *ProxySyncCoordinator) EffectiveHashForNode(node *nodeRow) (string, int)
 
 	var desiredHash string
 	if ok && cached.version == curVer && cached.configJSON == node.proxySyncConfigJSON &&
-		cached.keepLegacy == keepLegacy && now.Sub(cached.cachedAt) < 30*time.Second {
+		cached.keepLegacy == keepLegacy && cached.quotaEnforce == quotaEnforce &&
+		cached.cycleKey == cycleKey && now.Sub(cached.cachedAt) < 30*time.Second {
 		desiredHash = cached.hash
 	} else {
 		snap, err := c.BuildNodeProxyUsers(node)
@@ -517,11 +561,13 @@ func (c *ProxySyncCoordinator) EffectiveHashForNode(node *nodeRow) (string, int)
 			c.hashCache = make(map[string]cachedNodeHash)
 		}
 		c.hashCache[node.id] = cachedNodeHash{
-			version:    curVer,
-			configJSON: node.proxySyncConfigJSON,
-			keepLegacy: keepLegacy,
-			hash:       desiredHash,
-			cachedAt:   now,
+			version:      curVer,
+			configJSON:   node.proxySyncConfigJSON,
+			keepLegacy:   keepLegacy,
+			quotaEnforce: quotaEnforce,
+			cycleKey:     cycleKey,
+			hash:         desiredHash,
+			cachedAt:     now,
 		}
 		c.mu.Unlock()
 	}

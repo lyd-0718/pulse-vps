@@ -23,7 +23,7 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
-const AgentVersion = "1.2.2"
+const AgentVersion = "1.3.1"
 
 type Collector struct {
 	mu               sync.Mutex
