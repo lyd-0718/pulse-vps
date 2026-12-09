@@ -30,6 +30,7 @@ import {
   GlassBadge,
   GlassButton,
   GlassCard,
+  GlassLayer,
   GlassLens,
   GlassTabs,
   followGlass,
@@ -89,6 +90,27 @@ const PASS_CARD_OPTICS: GlassOptics = {
   ...HERO_CARD_OPTICS,
   rimWidth: 0.85,
   inner: 0.92,
+};
+
+const TAB_PILL_OPTICS: GlassOptics = {
+  tintColor: "#ffffff",
+  bendMode: "edge",
+  refraction: 1.42,
+  dispersion: 0.24,
+  bevel: 1.04,
+  light: 1.2,
+  rim: 1.42,
+  rimWidth: 0.88,
+  fresnel: 1.48,
+  inner: 0.72,
+  reflection: 1.12,
+  caustic: 0.88,
+  mirror: 1,
+  saturation: 1.55,
+  frostMix: 0.45,
+  frostEdge: 1.15,
+  cursorLight: true,
+  shadow: 0.45,
 };
 
 const FAQ_ITEMS = [
@@ -674,7 +696,7 @@ export function MemberPortal() {
               </span>
             </div>
 
-            {/* Responsive 2D Client Selector powered by UI SDK + Liquid GlassLens */}
+            {/* Responsive 2D Client Selector powered by UI SDK + real WebGL2 Liquid Glass pill & travelling GlassLens */}
             <SegmentedControl<SubClientKey>
               aria-label="选择代理客户端"
               value={activeClient.key}
@@ -682,7 +704,7 @@ export function MemberPortal() {
                 if (next !== null) selectClient(next);
               }}
               data-glass-host=""
-              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.06] p-1.5 ring-1 ring-white/45 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] sm:grid-cols-5"
+              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.06] p-1.5 ring-1 ring-white/45 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] sm:grid-cols-5 sm:rounded-full"
             >
               <GlassLens value={activeClient.key} />
               {SUB_CLIENTS.map((c, idx) => {
@@ -692,20 +714,38 @@ export function MemberPortal() {
                   <SegmentedControlItem
                     key={c.key}
                     value={c.key}
-                    className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] ${spanLastMobile} ${
+                    className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] sm:rounded-full ${spanLastMobile} ${
                       selected
                         ? "text-slate-950 [[data-glass-traveling]_&]:text-slate-700"
                         : "text-slate-700 hover:text-slate-950"
                     }`}
                   >
                     {selected && (
-                      <span
-                        aria-hidden="true"
-                        data-glass-highlight=""
-                        className="absolute inset-0 rounded-xl bg-white/28 [background-image:linear-gradient(180deg,rgba(255,255,255,0.46)_0%,rgba(255,255,255,0.14)_100%)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.72),inset_0_1.5px_0_rgba(255,255,255,0.96),inset_0_-1px_2px_rgba(15,23,42,0.08),0_4px_14px_-4px_rgba(15,23,42,0.16)] [[data-glass-moving]_&]:opacity-0"
-                      />
+                      <>
+                        <span
+                          aria-hidden="true"
+                          data-glass-highlight=""
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-white opacity-0 sm:rounded-full"
+                        />
+                        <span
+                          aria-hidden="true"
+                          data-glass-host=""
+                          className="pointer-events-none absolute inset-0 rounded-xl bg-white/20 ring-1 ring-white/65 transition-opacity duration-150 sm:rounded-full [[data-glass-moving]_&]:opacity-0"
+                        >
+                          <GlassLayer
+                            material="clear"
+                            tint={0.38}
+                            blur={4}
+                            swell={false}
+                            pull={false}
+                            optics={TAB_PILL_OPTICS}
+                          />
+                        </span>
+                      </>
                     )}
-                    <span className="relative z-20">{c.label}</span>
+                    <span data-glass-skip="" className="relative z-20">
+                      {c.label}
+                    </span>
                   </SegmentedControlItem>
                 );
               })}
