@@ -1,7 +1,5 @@
-import { Select, SelectContent, SelectItem, SelectList, SelectTrigger } from "@ui-sdk/react/select";
+import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
-import type { CSSProperties } from "react";
-import { GlassPopupAnchor, GlassPopupSurface, useGlassPopup } from "./liquid-glass/glass-popup";
 
 export interface GlassSelectOption<T extends string = string> {
   value: T;
@@ -19,11 +17,9 @@ interface GlassSelectProps<T extends string = string> {
 }
 
 /**
- * Genuine WebGL2 Liquid Glass custom dropdown built on @ui-sdk/react/select + GlassPopup.
- * The option surface stretches out of the trigger button as one continuous body of liquid glass
- * and renders in the browser's top layer so it never clips under cards or modals.
- * - "pill" variant: 40px capsule aligned with GlassInput (md) and GlassTabs (md)
- * - "field" variant: full-width 40px rounded form select for modals and settings
+ * Apple Liquid Glass custom dropdown menu:
+ * - "pill" variant for compact toolbar filters; "field" variant for full-width form selects
+ * - Floating frosted glass popover with checkmark & keyboard navigation
  */
 export function GlassSelect<T extends string = string>({
   value,
@@ -34,61 +30,143 @@ export function GlassSelect<T extends string = string>({
   variant = "pill",
   className = "",
 }: GlassSelectProps<T>) {
-  const isField = variant === "field";
-  const popup = useGlassPopup({ matchWidth: isField });
+  const listboxId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [activeIdx, setActiveIdx] = useState(() =>
+    Math.max(0, options.findIndex((o) => o.value === value)),
+  );
+
   const selected = options.find((o) => o.value === value) ?? options[0];
 
-  return (
-    <Select
-      value={value}
-      onValueChange={(next: unknown) => {
-        if (typeof next === "string") onChange(next as T);
-      }}
-      disabled={disabled}
-    >
-      <div className={`relative ${isField ? "block w-full" : "inline-block"} ${className}`}>
-        <SelectTrigger
-          data-glass-host=""
-          aria-label={ariaLabel}
-          className={
-            isField
-              ? "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-[14px] border border-black/10 bg-white/70 pr-3 pl-3.5 text-left text-[14px] font-medium text-[#111827] outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 sm:text-[13px] data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-[#111827]"
-              : "inline-flex h-10 cursor-pointer items-center justify-between gap-2 rounded-full border border-black/10 bg-white/65 pr-3.5 pl-4 text-[13px] font-medium whitespace-nowrap text-[#111827] outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45 data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-[#111827]"
-          }
-        >
-          <GlassPopupAnchor popup={popup} />
-          <span className="truncate">{selected?.label ?? ""}</span>
-          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-65" />
-        </SelectTrigger>
-      </div>
+  useEffect(() => {
+    if (!open) return;
+    setActiveIdx(Math.max(0, options.findIndex((o) => o.value === value)));
 
-      <SelectContent
-        data-glass-popup=""
-        data-glass-skip=""
-        sideOffset={10}
-        onClick={(e) => e.stopPropagation()}
-        className={`rounded-[22px] p-1.5 text-[13px] text-[#111827] outline-none data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-[#111827] ${
-          isField ? "min-w-[160px]" : "min-w-[152px]"
-        }`}
+    const onPointerDown = (e: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, options, value]);
+
+  const commit = (nextVal: T) => {
+    onChange(nextVal);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        setOpen(true);
+        return;
+      }
+      setActiveIdx((prev) =>
+        e.key === "ArrowDown"
+          ? (prev + 1) % options.length
+          : (prev - 1 + options.length) % options.length,
+      );
+    } else if (e.key === "Home" && open) {
+      e.preventDefault();
+      setActiveIdx(0);
+    } else if (e.key === "End" && open) {
+      e.preventDefault();
+      setActiveIdx(options.length - 1);
+    } else if ((e.key === "Enter" || e.key === " ") && open) {
+      e.preventDefault();
+      const item = options[activeIdx];
+      if (item) commit(item.value);
+    }
+  };
+
+  const isField = variant === "field";
+
+  return (
+    <div ref={rootRef} className={`relative ${isField ? "block w-full" : "inline-block"} ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listboxId : undefined}
+        onClick={() => {
+          if (!disabled) setOpen((o) => !o);
+        }}
+        onKeyDown={handleTriggerKeyDown}
+        className={
+          isField
+            ? `liquid-input flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[12px] px-3 py-2 text-left text-[15px] text-[#1d1d1f] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[38px] sm:text-[13px] ${
+                open ? "bg-white shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_0_0_3px_rgba(0,122,255,0.16)]" : ""
+              }`
+            : `liquid-segment-track inline-flex min-h-[42px] items-center justify-between gap-2 rounded-full pl-3.5 pr-3 text-[13.5px] font-medium text-[#1d1d1f] transition hover:bg-[#0f172a]/[0.07] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[36px] sm:text-[12.5px] ${
+                open ? "bg-white/95 shadow-[0_0_0_1px_rgba(0,88,196,0.35),0_6px_18px_-6px_rgba(15,23,42,0.16)]" : ""
+              }`
+        }
       >
-        <GlassPopupSurface popup={popup} />
-        <SelectList className="max-h-72 overflow-y-auto rounded-[16px] outline-none">
+        <span className="truncate">{selected?.label ?? ""}</span>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-3.5 w-3.5 shrink-0 text-[#3d4350] transition-transform duration-200 ${
+            open ? "rotate-180 text-[#0058c4]" : ""
+          }`}
+        />
+      </button>
+
+      {open && !disabled && (
+        <div
+          id={listboxId}
+          role="listbox"
+          aria-label={ariaLabel}
+          className={`liquid-popover absolute top-[calc(100%+6px)] left-0 z-50 rounded-[16px] p-1.5 ${
+            isField ? "min-w-full" : "min-w-[148px]"
+          }`}
+        >
           {options.map((opt, idx) => {
             const isSelected = opt.value === value;
+            const isActive = idx === activeIdx;
             return (
-              <SelectItem
+              <button
                 key={opt.value}
-                value={opt.value}
-                style={{ "--glass-i": idx } as CSSProperties}
-                className="relative flex h-9 cursor-pointer items-center justify-between gap-3 rounded-[13px] px-3 font-medium outline-none select-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[highlighted]:bg-black/[0.07] data-[selected]:font-semibold data-[selected]:text-[#0052b8]"
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onClick={() => commit(opt.value)}
+                className={`flex min-h-[36px] w-full items-center justify-between gap-3 rounded-[12px] px-3 py-1.5 text-left text-[13px] transition-colors sm:min-h-[32px] sm:text-[12.5px] ${
+                  isSelected
+                    ? "bg-[#0058c4]/10 font-semibold text-[#0058c4]"
+                    : isActive
+                      ? "bg-[#1d1d1f]/[0.06] text-[#1d1d1f]"
+                      : "text-[#1d1d1f] hover:bg-[#1d1d1f]/[0.05]"
+                }`}
               >
                 <span className="truncate">{opt.label}</span>
-                {isSelected && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#0052b8]" />}
-              </SelectItem>
+                {isSelected && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#0058c4]" />}
+              </button>
             );
           })}
-        </SelectList>
-      </SelectContent>
-    </Select>
+        </div>
+      )}
+    </div>
   );
 }

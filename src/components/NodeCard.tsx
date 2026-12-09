@@ -12,7 +12,6 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { AvailabilityResponse, NodeDto } from "../../shared/types";
-import { GlassCard } from "@/components/liquid-glass";
 import {
   cycleLabel,
   daysUntil,
@@ -23,7 +22,6 @@ import {
   gbToBytes,
   type SpeedUnit,
 } from "../lib/format";
-import { HOST_CARD_OPTICS } from "../lib/glassOptics";
 import {
   describeForecast,
   diskBarColor,
@@ -114,13 +112,9 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
       : null;
 
   return (
-    <GlassCard
-      role="article"
-      tint={0.44}
-      blur={15}
-      optics={HOST_CARD_OPTICS}
+    <article
       onClick={() => onSelect(node)}
-      className="group/card relative flex cursor-pointer flex-col gap-3 rounded-[24px] p-4 text-left transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 motion-reduce:hover:translate-y-0"
+      className="liquid-glass liquid-glass-interactive flex cursor-pointer flex-col gap-3 rounded-[16px] p-4 text-left"
     >
       {/* Row 1: Crisp Hardware Identity Header */}
       <div>
@@ -147,7 +141,7 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
           </button>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <span className="rounded-[7px] bg-white/48 px-1.5 py-0.5 font-mono-num text-[10.5px] font-medium text-[#334155] ring-1 ring-white/70">
+            <span className="rounded-[6px] bg-[#0f172a]/[0.045] px-1.5 py-0.5 font-mono-num text-[10.5px] font-medium text-[#475569]">
               {osShortLabel(node.os)}
             </span>
             <span className="text-[15.5px] leading-none" aria-hidden="true">
@@ -182,7 +176,7 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
                 title={`直达 ${node.provider || node.name} 续费 / 控制台`}
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[8px] bg-[#007AFF]/[0.10] px-2 text-[10.5px] font-medium text-[#0052b8] ring-1 ring-[#007AFF]/[0.16] transition hover:bg-[#007AFF]/[0.18]"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] bg-[#007AFF]/[0.08] px-2 text-[10.5px] font-medium text-[#0058c4] transition hover:bg-[#007AFF]/[0.15]"
               >
                 <span>续费</span>
                 <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
@@ -196,7 +190,7 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
               }}
               aria-label={`切换全局速率单位，当前 ${speedUnit === "bits" ? "Mbps" : "MB/s"}`}
               title="点击全局切换 B/s 与 bps 速率单位"
-              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[8px] bg-white/48 px-2 font-mono-num text-[10.5px] font-medium text-[#334155] ring-1 ring-white/70 transition hover:bg-white/75 hover:text-[#111827]"
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[7px] bg-[#0f172a]/[0.045] px-2 font-mono-num text-[10.5px] font-medium text-[#475569] transition hover:bg-[#0f172a]/[0.085] hover:text-[#111827]"
             >
               <span>{speedUnit === "bits" ? "Mbps" : "MB/s"}</span>
               <RefreshCw className="h-2.5 w-2.5" aria-hidden="true" />
@@ -339,8 +333,8 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
         </div>
       </div>
 
-      {/* Row 3: Luminous Frosted 3-Column Telemetry Well */}
-      <div className="grid grid-cols-[1.12fr_0.94fr_0.94fr] gap-1 rounded-[14px] bg-white/38 px-1.5 py-2 text-[11px] ring-1 ring-white/62 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+      {/* Row 3: Borderless 3-Column Tonal Telemetry Strip */}
+      <div className="liquid-inset grid grid-cols-[1.12fr_0.94fr_0.94fr] gap-1 rounded-[12px] px-1.5 py-2 text-[11px]">
         <div className="min-w-0 space-y-0.5 px-2">
           <div className="font-mono-num flex items-center gap-0.5 truncate font-medium text-[#156230]">
             <ArrowUp className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -387,10 +381,10 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
         </div>
       </div>
 
-      {/* Row 4: Dual-Column 三网 Optical LED Matrices in Luminous Frosted Wells */}
+      {/* Row 4: Dual-Column 三网 Optical LED Matrices in Recessed Wells */}
       <div className="grid grid-cols-2 gap-2.5">
         {/* Latency Box */}
-        <div className="rounded-[14px] bg-white/38 px-2.5 py-2 ring-1 ring-white/62 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+        <div className="liquid-inset rounded-[11px] px-2.5 py-2">
           <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#414d61]">
             <span>延迟</span>
             <span>三网</span>
@@ -431,7 +425,7 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
         </div>
 
         {/* Packet Loss Box */}
-        <div className="rounded-[14px] bg-white/38 px-2.5 py-2 ring-1 ring-white/62 shadow-[inset_0_1px_0_rgba(255,255,255,0.75)]">
+        <div className="liquid-inset rounded-[11px] px-2.5 py-2">
           <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#414d61]">
             <span>丢包</span>
             <span>三网</span>
@@ -501,6 +495,6 @@ export function NodeCard({ node, availability, speedUnit, onToggleSpeedUnit, onS
           {formatUptimePct(uptimeSeries ? uptimePercent(uptimeSeries.days.slice(-CARD_UPTIME_DAYS)) : null)}
         </span>
       </div>
-    </GlassCard>
+    </article>
   );
 }
