@@ -654,7 +654,7 @@ export function MemberPortal() {
                 if (next !== null) selectClient(next);
               }}
               data-glass-host=""
-              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.065] p-1.5 ring-1 ring-white/45 sm:grid-cols-5"
+              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.06] p-1.5 ring-1 ring-white/45 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] sm:grid-cols-5"
             >
               <GlassLens value={activeClient.key} />
               {SUB_CLIENTS.map((c, idx) => {
@@ -666,15 +666,15 @@ export function MemberPortal() {
                     value={c.key}
                     className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] ${spanLastMobile} ${
                       selected
-                        ? "text-slate-900 [[data-glass-traveling]_&]:text-slate-700"
-                        : "text-slate-700 hover:text-slate-900"
+                        ? "text-slate-950 [[data-glass-traveling]_&]:text-slate-700"
+                        : "text-slate-700 hover:text-slate-950"
                     }`}
                   >
                     {selected && (
                       <span
                         aria-hidden="true"
                         data-glass-highlight=""
-                        className="absolute inset-0 rounded-xl bg-white/90 shadow-xs [[data-glass-moving]_&]:opacity-0"
+                        className="absolute inset-0 rounded-xl bg-white/28 [background-image:linear-gradient(180deg,rgba(255,255,255,0.46)_0%,rgba(255,255,255,0.14)_100%)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.72),inset_0_1.5px_0_rgba(255,255,255,0.96),inset_0_-1px_2px_rgba(15,23,42,0.08),0_4px_14px_-4px_rgba(15,23,42,0.16)] [[data-glass-moving]_&]:opacity-0"
                       />
                     )}
                     <span className="relative z-20">{c.label}</span>
@@ -687,7 +687,7 @@ export function MemberPortal() {
 
             {/* Zero-Rules Switch (Liquid Glass WebGL2 Switch) */}
             {activeClient.key !== "share" && (
-              <div className="mt-3.5 rounded-2xl bg-white/32 px-4 py-3 ring-1 ring-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] [&>div]:flex [&>div]:w-full [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_label]:min-w-0 [&_label]:flex-1">
+              <div className="mt-3.5 rounded-2xl bg-white/22 px-4 py-3 ring-1 ring-white/52 shadow-[inset_0_1px_0_rgba(255,255,255,0.68)] [&>div]:flex [&>div]:w-full [&>div]:items-center [&>div]:justify-between [&>div]:gap-4 [&_label]:min-w-0 [&_label]:flex-1">
                 <Switch
                   checked={noRules}
                   onChange={handleSetNoRules}
@@ -708,7 +708,7 @@ export function MemberPortal() {
             {/* Subscription URL Well + Primary 48px Glass Action Row */}
             {subUrl ? (
               <>
-                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl bg-white/32 px-4 py-3 ring-1 ring-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-2xl bg-white/22 px-4 py-3 ring-1 ring-white/52 shadow-[inset_0_1px_0_rgba(255,255,255,0.68)]">
                   <div
                     className={`min-w-0 flex-1 break-all font-mono text-[12.5px] leading-relaxed text-slate-900 ${
                       urlRevealed ? "select-all" : "select-none"
@@ -721,7 +721,7 @@ export function MemberPortal() {
                     onClick={() => setUrlRevealed((prev) => !prev)}
                     aria-label={urlRevealed ? "隐藏完整订阅密钥" : "显示完整订阅地址"}
                     aria-pressed={urlRevealed}
-                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white/65 px-2.5 text-[11.5px] font-medium text-slate-800 ring-1 ring-white/80 transition hover:bg-white/90 hover:text-slate-950"
+                    className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-white/38 px-2.5 text-[11.5px] font-medium text-slate-800 ring-1 ring-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.88)] transition hover:bg-white/58 hover:text-slate-950"
                   >
                     {urlRevealed ? (
                       <>
@@ -885,6 +885,7 @@ export function MemberPortal() {
               size="md"
               value={effectiveQrMode}
               onValueChange={(next) => setQrMode(next)}
+              highlightClassName="bg-white/32 [background-image:linear-gradient(180deg,rgba(255,255,255,0.5)_0%,rgba(255,255,255,0.16)_100%)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.75),inset_0_1.5px_0_rgba(255,255,255,0.95),0_4px_12px_-4px_rgba(15,23,42,0.16)]"
               className="mx-auto"
               options={[
                 { value: "import", label: "一键导入码" },
