@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MeResponse } from "../../shared/types";
 import * as api from "../lib/api";
 import {
@@ -31,8 +31,6 @@ import {
   GlassButton,
   GlassCard,
   GlassLayer,
-  GlassLens,
-  GlassTabs,
   followGlass,
   setGlassTempo,
   type GlassOptics,
@@ -181,6 +179,138 @@ function formatRotatedAt(rawTs?: number): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * Continuous WebGL2 Liquid Glass segmented control.
+ * Keeps ONE persistent GlassLayer capsule mounted across switches (never unmounts, never hands
+ * off through an opaque white GlassLens landing frame), gliding smoothly via GPU transform while
+ * `followGlass` updates refraction live on every frame and `lightGlass` pulses on arrival.
+ */
+function LiquidSegmentedTabs<T extends string>({
+  options,
+  value,
+  onValueChange,
+  ariaLabel,
+  className = "",
+  itemClassName = "",
+  pillRadiusClass = "rounded-xl sm:rounded-full",
+  getItemExtraClass,
+}: {
+  options: ReadonlyArray<{ value: T; label: string }>;
+  value: T;
+  onValueChange: (next: T) => void;
+  ariaLabel: string;
+  className?: string;
+  itemClassName?: string;
+  pillRadiusClass?: string;
+  getItemExtraClass?: (index: number, total: number) => string;
+}) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const pillRef = useRef<HTMLSpanElement | null>(null);
+  const readyRef = useRef(false);
+  const [pill, setPill] = useState<{ x: number; y: number; w: number; h: number; animate: boolean } | null>(null);
+
+  const measure = useCallback(
+    (animate: boolean) => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const group = wrap.querySelector<HTMLElement>('[role="radiogroup"]');
+      const activeBtn = group?.querySelector<HTMLElement>(`[data-seg-val="${CSS.escape(value)}"]`);
+      if (!group || !activeBtn) return;
+      const gRect = group.getBoundingClientRect();
+      const bRect = activeBtn.getBoundingClientRect();
+      if (bRect.width < 2 || bRect.height < 2) return;
+      setPill({
+        x: bRect.left - gRect.left,
+        y: bRect.top - gRect.top,
+        w: bRect.width,
+        h: bRect.height,
+        animate,
+      });
+      if (animate) {
+        followGlass(group);
+      }
+    },
+    [value],
+  );
+
+  useLayoutEffect(() => {
+    const shouldAnimate = readyRef.current;
+    measure(shouldAnimate);
+    readyRef.current = true;
+  }, [measure]);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const group = wrap?.querySelector<HTMLElement>('[role="radiogroup"]');
+    if (!group || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      measure(false);
+      followGlass(group);
+    });
+    ro.observe(group);
+    return () => ro.disconnect();
+  }, [measure]);
+
+  return (
+    <div ref={wrapRef}>
+      <SegmentedControl<T>
+        aria-label={ariaLabel}
+        value={value}
+        onValueChange={(next) => {
+          if (next !== null) onValueChange(next);
+        }}
+        className={`relative isolate bg-slate-950/[0.06] p-1.5 ring-1 ring-white/45 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] ${className}`}
+      >
+        {pill && (
+          <span
+            ref={pillRef}
+            aria-hidden="true"
+            data-glass-host=""
+            style={{
+              transform: `translate3d(${pill.x}px, ${pill.y}px, 0)`,
+              width: `${pill.w}px`,
+              height: `${pill.h}px`,
+            }}
+            className={`pointer-events-none absolute top-0 left-0 z-10 bg-white/20 ring-1 ring-white/65 ${pillRadiusClass} ${
+              pill.animate
+                ? "transition-[transform,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                : ""
+            }`}
+          >
+            <GlassLayer
+              material="clear"
+              tint={0.38}
+              blur={4}
+              swell={false}
+              pull={false}
+              slack={{ x: 640, y: 140 }}
+              optics={TAB_PILL_OPTICS}
+            />
+          </span>
+        )}
+        {options.map((opt, idx) => {
+          const selected = opt.value === value;
+          const extra = getItemExtraClass?.(idx, options.length) ?? "";
+          return (
+            <SegmentedControlItem
+              key={opt.value}
+              value={opt.value}
+              data-seg-val={opt.value}
+              className={`relative z-20 inline-flex cursor-pointer items-center justify-center font-semibold whitespace-nowrap select-none outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[#0a6cff] ${itemClassName} ${extra} ${
+                selected ? "text-slate-950" : "text-slate-700 hover:text-slate-950"
+              }`}
+            >
+              <span data-glass-skip="" className="relative z-20">
+                {opt.label}
+              </span>
+            </SegmentedControlItem>
+          );
+        })}
+      </SegmentedControl>
+    </div>
+  );
 }
 
 /**
@@ -696,60 +826,17 @@ export function MemberPortal() {
               </span>
             </div>
 
-            {/* Responsive 2D Client Selector powered by UI SDK + real WebGL2 Liquid Glass pill & travelling GlassLens */}
-            <SegmentedControl<SubClientKey>
-              aria-label="选择代理客户端"
+            {/* Responsive 2D Client Selector with ONE persistent sliding WebGL2 Liquid Glass pill (zero white flash) */}
+            <LiquidSegmentedTabs<SubClientKey>
+              ariaLabel="选择代理客户端"
               value={activeClient.key}
-              onValueChange={(next) => {
-                if (next !== null) selectClient(next);
-              }}
-              data-glass-host=""
-              className="relative isolate mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl bg-slate-950/[0.06] p-1.5 ring-1 ring-white/45 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] sm:grid-cols-5 sm:rounded-full"
-            >
-              <GlassLens value={activeClient.key} />
-              {SUB_CLIENTS.map((c, idx) => {
-                const selected = c.key === activeClient.key;
-                const spanLastMobile = idx === SUB_CLIENTS.length - 1 ? "col-span-2 sm:col-span-1" : "";
-                return (
-                  <SegmentedControlItem
-                    key={c.key}
-                    value={c.key}
-                    className={`relative inline-flex h-10 cursor-pointer items-center justify-center rounded-xl px-3 text-[13px] font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-[#0a6cff] sm:rounded-full ${spanLastMobile} ${
-                      selected
-                        ? "text-slate-950 [[data-glass-traveling]_&]:text-slate-700"
-                        : "text-slate-700 hover:text-slate-950"
-                    }`}
-                  >
-                    {selected && (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          data-glass-highlight=""
-                          className="pointer-events-none absolute inset-0 rounded-xl bg-white opacity-0 sm:rounded-full"
-                        />
-                        <span
-                          aria-hidden="true"
-                          data-glass-host=""
-                          className="pointer-events-none absolute inset-0 rounded-xl bg-white/20 ring-1 ring-white/65 transition-opacity duration-150 sm:rounded-full [[data-glass-moving]_&]:opacity-0"
-                        >
-                          <GlassLayer
-                            material="clear"
-                            tint={0.38}
-                            blur={4}
-                            swell={false}
-                            pull={false}
-                            optics={TAB_PILL_OPTICS}
-                          />
-                        </span>
-                      </>
-                    )}
-                    <span data-glass-skip="" className="relative z-20">
-                      {c.label}
-                    </span>
-                  </SegmentedControlItem>
-                );
-              })}
-            </SegmentedControl>
+              onValueChange={selectClient}
+              options={SUB_CLIENTS.map((c) => ({ value: c.key, label: c.label }))}
+              className="mt-4 grid w-full grid-cols-2 gap-1 rounded-2xl sm:grid-cols-5 sm:rounded-full"
+              itemClassName="h-10 rounded-xl px-3 text-[13px] sm:rounded-full"
+              pillRadiusClass="rounded-xl sm:rounded-full"
+              getItemExtraClass={(idx, total) => (idx === total - 1 ? "col-span-2 sm:col-span-1" : "")}
+            />
 
             <p className="mt-2.5 text-[12px] leading-relaxed text-slate-700">{activeClient.hint}</p>
 
@@ -953,13 +1040,13 @@ export function MemberPortal() {
           </GlassDialogDescription>
 
           {importUrl && (
-            <GlassTabs
-              aria-label="二维码类型"
-              size="md"
+            <LiquidSegmentedTabs<"import" | "sub">
+              ariaLabel="二维码类型"
               value={effectiveQrMode}
               onValueChange={(next) => setQrMode(next)}
-              highlightClassName="bg-white/32 [background-image:linear-gradient(180deg,rgba(255,255,255,0.5)_0%,rgba(255,255,255,0.16)_100%)] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.75),inset_0_1.5px_0_rgba(255,255,255,0.95),0_4px_12px_-4px_rgba(15,23,42,0.16)]"
-              className="mx-auto"
+              className="mx-auto inline-flex items-center gap-1 rounded-full"
+              itemClassName="h-8 rounded-full px-3.5 text-[13px]"
+              pillRadiusClass="rounded-full"
               options={[
                 { value: "import", label: "一键导入码" },
                 { value: "sub", label: "纯订阅链接" },
