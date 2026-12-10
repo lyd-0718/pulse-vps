@@ -165,7 +165,12 @@ func (c *SubSyncClient) loop(ctx context.Context) {
 			nextRetryAt = time.Time{}
 			runSync()
 		case <-ticker.C:
-			if c.store == nil || c.store.GetSetting("sub_sync_dirty") != "1" {
+			if c.store == nil {
+				continue
+			}
+			dirty := c.store.GetSetting("sub_sync_dirty") == "1"
+			pendingUsage := c.usageThrottler != nil && c.usageThrottler.HasPendingExceeded(time.Now())
+			if !dirty && !pendingUsage {
 				continue
 			}
 			if !nextRetryAt.IsZero() && time.Now().Before(nextRetryAt) {
@@ -337,8 +342,8 @@ func (c *SubSyncClient) SyncNow(ctx context.Context, migrateHits map[string]stri
 			RoleID:  m.roleID,
 			Note:    truncateRunes(note, 80),
 			Usage: &workerProfileUsage{
-				Up:     rawUsage.StdUp + rawUsage.ResUp,
-				Down:   rawUsage.StdDown + rawUsage.ResDown,
+				Up:     satAddInt64(rawUsage.StdUp, rawUsage.ResUp),
+				Down:   satAddInt64(rawUsage.StdDown, rawUsage.ResDown),
 				Total:  totalBytes,
 				Expire: 0,
 			},

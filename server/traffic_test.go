@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -46,6 +47,15 @@ func TestStatsListenValidation(t *testing.T) {
 	okCfg.StatsListen = "127.0.0.1:10085"
 	if _, err := ValidateAndNormalizeProxySyncConfig(okCfg); err != nil {
 		t.Fatalf("loopback statsListen should be allowed: %v", err)
+	}
+	offCfg := base
+	offCfg.StatsListen = " OFF "
+	normOff, err := ValidateAndNormalizeProxySyncConfig(offCfg)
+	if err != nil {
+		t.Fatalf("statsListen=off should be allowed: %v", err)
+	}
+	if normOff.StatsListen != "off" {
+		t.Fatalf("expected statsListen normalized to \"off\", got %q", normOff.StatsListen)
 	}
 	badCfg := base
 	badCfg.StatsListen = "0.0.0.0:10085"
@@ -356,5 +366,315 @@ func TestUsageSyncThrottler(t *testing.T) {
 	// Cycle rollover immediately triggers sync regardless of cooldown
 	if !th.ShouldSync("2027-01", smallMap, false, t0.Add(32*time.Minute)) {
 		t.Fatalf("expected immediate sync on cycle rollover")
+	}
+
+	// Unlimited members must NEVER trigger throttled KV sync even with huge deltas
+	th2 := NewUsageSyncThrottler()
+	th2.RecordSynced("2026-12", map[string]int64{"u1": 0, "m1": 0}, t0)
+	unlimBigMap := map[string]memberTrafficRaw{
+		"u1": {StdDown: 50 * bytesPerGiB, Unlimited: true},
+		"m1": {StdDown: 100 * 1024 * 1024, Unlimited: false},
+	}
+	if th2.ShouldSync("2026-12", unlimBigMap, false, t0.Add(45*time.Minute)) {
+		t.Fatalf("unlimited member traffic must NOT trigger Worker KV sync")
+	}
+
+	// ReadyForCheck skips SQLite inside 30m cooldown and preserves newlyExceeded inside 1m cooldown
+	th3 := NewUsageSyncThrottler()
+	th3.RecordSynced("2026-12", map[string]int64{"m1": 0}, t0)
+	if th3.ReadyForCheck("2026-12", false, t0.Add(10*time.Second)) {
+		t.Fatalf("ReadyForCheck should return false inside 30m cooldown with no exceeded")
+	}
+	// Member B exceeds at t0+20s (inside 1m cooldown): deferred via pendingExceededAt
+	if th3.ReadyForCheck("2026-12", true, t0.Add(20*time.Second)) {
+		t.Fatalf("ReadyForCheck should wait during 1m cooldown even when newlyExceeded=true")
+	}
+	if th3.ReadyForCheck("2026-12", false, t0.Add(45*time.Second)) {
+		t.Fatalf("ReadyForCheck should still wait before 1m elapses")
+	}
+	if th3.HasPendingExceeded(t0.Add(45 * time.Second)) {
+		t.Fatalf("HasPendingExceeded should be false before 1m cooldown ends")
+	}
+	// Once 1m elapses (t0+61s), ReadyForCheck + HasPendingExceeded + ShouldSync all fire even with newlyExceeded=false and <1 GiB delta!
+	if !th3.ReadyForCheck("2026-12", false, t0.Add(61*time.Second)) {
+		t.Fatalf("ReadyForCheck must fire deferred pendingExceeded after 1m")
+	}
+	if !th3.HasPendingExceeded(t0.Add(61 * time.Second)) {
+		t.Fatalf("HasPendingExceeded must be true after 1m cooldown")
+	}
+	if !th3.ShouldSync("2026-12", smallMap, false, t0.Add(61*time.Second)) {
+		t.Fatalf("ShouldSync must fire deferred pendingExceeded after 1m")
+	}
+	// Immediately after firing, cooldown resets and pendingExceeded is cleared
+	if th3.ReadyForCheck("2026-12", false, t0.Add(62*time.Second)) {
+		t.Fatalf("ReadyForCheck should be false immediately after pendingExceeded synced")
+	}
+}
+
+func TestStatsListenOffSendsEmptyToAgent(t *testing.T) {
+	_, handler, adminTok := newTestServerWithMocks(t, nil, nil)
+	nodeID, nodeTok := createTestNode(t, handler, adminTok, "no-v2ray-vps")
+	configureNodeProxySync(t, handler, adminTok, nodeID, ProxySyncConfigDto{
+		Enabled:     true,
+		ServiceName: "sing-box",
+		SingBoxBin:  "/usr/bin/sing-box",
+		ConfigPath:  "/etc/sing-box/config.json",
+		InboundTag:  "anytls-443",
+		StatsListen: "OFF",
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/agent/proxy-users", nil)
+	req.Header.Set("Authorization", "Bearer "+nodeTok)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/agent/proxy-users failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp AgentProxyUsersResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode proxy users: %v", err)
+	}
+	if resp.StatsListen != "" {
+		t.Fatalf("expected StatsListen=\"\" when configured \"off\", got %q", resp.StatsListen)
+	}
+}
+
+func TestIngestTrafficOverflowSafetyAndBatchCap(t *testing.T) {
+	srv, handler, adminTok := newTestServerWithMocks(t, nil, nil)
+	nodeID, _ := createTestNode(t, handler, adminTok, "edge-node")
+
+	b, _ := json.Marshal(map[string]any{"name": "TargetUser", "roleId": "member_basic"}) // default 500 GB quota
+	req := httptest.NewRequest(http.MethodPost, "/api/members", bytes.NewReader(b))
+	req.Header.Set("Authorization", "Bearer "+adminTok)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create member failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Member MemberDto `json:"member"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	mem := created.Member
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, cstLocation)
+
+	// 1. Two entries whose sum would overflow signed int64 to negative!
+	newly, added, err := srv.store.IngestUserTrafficBatch(nodeID, &UserTrafficBatch{
+		BatchID:    "overflow-1",
+		CapturedAt: now.UnixMilli(),
+		Entries: []UserTrafficDelta{
+			{ProxyUser: mem.ProxyUser, StdUp: math.MaxInt64},
+			{ProxyUser: mem.ProxyUser, StdUp: 100},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("IngestUserTrafficBatch overflow-1 failed: %v", err)
+	}
+	if added <= 0 || added > maxTrafficBatchUserDeltaBytes {
+		t.Fatalf("expected positive clamped added <= %d, got %d", maxTrafficBatchUserDeltaBytes, added)
+	}
+	if len(newly) != 0 {
+		t.Fatalf("single clamped 100 GiB batch must not exceed 500 GiB quota, got newly=%v", newly)
+	}
+
+	// 2. Single entry whose 4 fields sum would overflow signed int64!
+	_, added2, err := srv.store.IngestUserTrafficBatch(nodeID, &UserTrafficBatch{
+		BatchID:    "overflow-2",
+		CapturedAt: now.UnixMilli(),
+		Entries: []UserTrafficDelta{
+			{ProxyUser: mem.ProxyUser, StdUp: math.MaxInt64 / 2, StdDown: math.MaxInt64 / 2, ResUp: 100, ResDown: 100},
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("IngestUserTrafficBatch overflow-2 failed: %v", err)
+	}
+	if added2 <= 0 || added2 > maxTrafficBatchUserDeltaBytes {
+		t.Fatalf("expected positive clamped added2 <= %d, got %d", maxTrafficBatchUserDeltaBytes, added2)
+	}
+
+	row, _ := srv.store.GetMemberByID(mem.ID)
+	dto, err := srv.store.LoadMemberTrafficDto(*row, now)
+	if err != nil {
+		t.Fatalf("LoadMemberTrafficDto failed: %v", err)
+	}
+	if dto.UsedBytes != added+added2 || dto.UsedBytes < 0 || dto.Exceeded {
+		t.Fatalf("unexpected member traffic after clamped batches: %+v", dto)
+	}
+
+	// 3. SQLite saturation: pre-seed near MaxInt64 and ingest +100 -> must saturate at MaxInt64 (stay INTEGER, never float/wrap)
+	cycleKey := trafficCycleKey(now)
+	if _, err := srv.store.db.Exec(
+		`UPDATE member_traffic_monthly SET std_up = ?, std_down = 0, res_up = 0, res_down = 0 WHERE member_id = ? AND cycle_key = ?`,
+		int64(math.MaxInt64-50), mem.ID, cycleKey,
+	); err != nil {
+		t.Fatalf("seed near MaxInt64: %v", err)
+	}
+	if _, _, err := srv.store.IngestUserTrafficBatch(nodeID, &UserTrafficBatch{
+		BatchID:    "sat-sql-1",
+		CapturedAt: now.UnixMilli(),
+		Entries:    []UserTrafficDelta{{ProxyUser: mem.ProxyUser, StdUp: 100}},
+	}, now); err != nil {
+		t.Fatalf("saturating SQLite update failed: %v", err)
+	}
+	dtoSat, err := srv.store.LoadMemberTrafficDto(*row, now)
+	if err != nil {
+		t.Fatalf("LoadMemberTrafficDto after saturation failed: %v", err)
+	}
+	if dtoSat.StdUp != math.MaxInt64 || dtoSat.UsedBytes != math.MaxInt64 {
+		t.Fatalf("expected saturation at MaxInt64, got stdUp=%d used=%d", dtoSat.StdUp, dtoSat.UsedBytes)
+	}
+}
+
+func TestDeleteMemberResetTrafficAndPruneOldHistory(t *testing.T) {
+	srv, handler, adminTok := newTestServerWithMocks(t, nil, nil)
+	nodeID, _ := createTestNode(t, handler, adminTok, "node-cleanup")
+
+	createMem := func(name string, quota any) MemberDto {
+		payload := map[string]any{"name": name, "roleId": "member_basic"}
+		if quota != nil {
+			payload["quotaGb"] = quota
+		}
+		b, _ := json.Marshal(payload)
+		req := httptest.NewRequest(http.MethodPost, "/api/members", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+adminTok)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("create member %s failed: %d %s", name, rec.Code, rec.Body.String())
+		}
+		var out struct {
+			Member MemberDto `json:"member"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out.Member
+	}
+
+	mKeep := createMem("KeepUser", 500)
+	mDel := createMem("DeleteUser", 500)
+	mUnlim := createMem("UnlimUser", 0)
+
+	now := time.Now()
+	curCycle := trafficCycleKey(now)
+	prevDay := now.In(cstLocation).AddDate(0, -1, 0).Format("2006-01-02")
+
+	// Seed current-month traffic for all 3 members + a previous-month daily row for mKeep
+	if _, _, err := srv.store.IngestUserTrafficBatch(nodeID, &UserTrafficBatch{
+		BatchID:    "cleanup-b1",
+		CapturedAt: now.UnixMilli(),
+		Entries: []UserTrafficDelta{
+			{ProxyUser: mKeep.ProxyUser, StdDown: 2 * bytesPerGiB},
+			{ProxyUser: mDel.ProxyUser, StdDown: 3 * bytesPerGiB},
+			{ProxyUser: mUnlim.ProxyUser, StdDown: 4 * bytesPerGiB},
+		},
+	}, now); err != nil {
+		t.Fatalf("ingest failed: %v", err)
+	}
+	if _, err := srv.store.db.Exec(
+		`INSERT INTO member_traffic_daily (member_id, day_key, std_bytes, res_bytes) VALUES (?, ?, ?, 0)`,
+		mKeep.ID, prevDay, 500*1024*1024,
+	); err != nil {
+		t.Fatalf("seed prev month daily: %v", err)
+	}
+
+	// Verify LoadCycleTrafficMap marks mUnlim as Unlimited=true and excludes orphan rows
+	if _, err := srv.store.db.Exec(
+		`INSERT INTO member_traffic_monthly (member_id, cycle_key, std_up, std_down, res_up, res_down, updated_at) VALUES ('ghost_orphan', ?, 0, ?, 0, 0, ?)`,
+		curCycle, 5*bytesPerGiB, now.UnixMilli(),
+	); err != nil {
+		t.Fatalf("seed orphan row: %v", err)
+	}
+	tmap, err := srv.store.LoadCycleTrafficMap(curCycle)
+	if err != nil {
+		t.Fatalf("LoadCycleTrafficMap failed: %v", err)
+	}
+	if _, hasOrphan := tmap["ghost_orphan"]; hasOrphan {
+		t.Fatalf("LoadCycleTrafficMap INNER JOIN must exclude orphan member rows")
+	}
+	if !tmap[mUnlim.ID].Unlimited || tmap[mKeep.ID].Unlimited {
+		t.Fatalf("unexpected Unlimited flags: unlim=%+v keep=%+v", tmap[mUnlim.ID], tmap[mKeep.ID])
+	}
+
+	// Reset mKeep current-month traffic -> must clear current-month daily rows AND keep previous-month daily rows!
+	{
+		req := httptest.NewRequest(http.MethodPost, "/api/members/"+mKeep.ID+"/reset-traffic", nil)
+		req.Header.Set("Authorization", "Bearer "+adminTok)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("reset-traffic failed: %d %s", rec.Code, rec.Body.String())
+		}
+		monthly, daily, err := srv.store.LoadMemberTrafficHistory(mKeep.ID, 60)
+		if err != nil {
+			t.Fatalf("LoadMemberTrafficHistory failed: %v", err)
+		}
+		if len(monthly) != 1 || monthly[0].UsedBytes != 0 {
+			t.Fatalf("expected reset monthly usedBytes=0, got %+v", monthly)
+		}
+		if len(daily) != 1 || daily[0].DayKey != prevDay {
+			t.Fatalf("expected current-month daily cleared and prev-month (%s) kept, got %+v", prevDay, daily)
+		}
+	}
+
+	// Delete mDel -> must delete BOTH member_traffic_monthly and member_traffic_daily rows in same tx!
+	{
+		req := httptest.NewRequest(http.MethodDelete, "/api/members/"+mDel.ID, nil)
+		req.Header.Set("Authorization", "Bearer "+adminTok)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("DELETE member failed: %d %s", rec.Code, rec.Body.String())
+		}
+		var mCnt, dCnt int
+		_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_monthly WHERE member_id = ?`, mDel.ID).Scan(&mCnt)
+		_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_daily WHERE member_id = ?`, mDel.ID).Scan(&dCnt)
+		if mCnt != 0 || dCnt != 0 {
+			t.Fatalf("DELETE member must purge traffic tables, got monthly=%d daily=%d", mCnt, dCnt)
+		}
+	}
+
+	// PruneOldHistory -> prunes daily >180d and monthly >18m while keeping recent rows
+	fixedNow := time.Date(2026, 12, 15, 10, 0, 0, 0, cstLocation)
+	oldDay := fixedNow.AddDate(0, 0, -181).Format("2006-01-02")  // 2026-06-17 -> pruned
+	keepDay := fixedNow.AddDate(0, 0, -179).Format("2006-01-02") // 2026-06-19 -> kept
+	oldMonth := "2025-05"                                        // 19 months before 2026-12 -> pruned
+	keepMonth := "2025-06"                                       // 18 months before 2026-12 -> kept
+
+	_, _ = srv.store.db.Exec(`INSERT OR REPLACE INTO member_traffic_daily (member_id, day_key, std_bytes, res_bytes) VALUES (?, ?, 100, 0), (?, ?, 200, 0)`,
+		mKeep.ID, oldDay, mKeep.ID, keepDay)
+	_, _ = srv.store.db.Exec(`INSERT OR REPLACE INTO member_traffic_monthly (member_id, cycle_key, std_up, std_down, res_up, res_down, updated_at) VALUES (?, ?, 100, 0, 0, 0, 1), (?, ?, 200, 0, 0, 0, 1)`,
+		mKeep.ID, oldMonth, mKeep.ID, keepMonth)
+	_, _ = srv.store.db.Exec(`INSERT OR REPLACE INTO member_traffic_batches (node_id, batch_id, created_at) VALUES (?, 'old-b', ?), (?, 'fresh-b', ?)`,
+		nodeID, fixedNow.Add(-25*time.Hour).UnixMilli(), nodeID, fixedNow.Add(-1*time.Hour).UnixMilli())
+
+	if err := srv.store.pruneOldHistoryAt(fixedNow); err != nil {
+		t.Fatalf("pruneOldHistoryAt failed: %v", err)
+	}
+
+	var cnt int
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_daily WHERE member_id = ? AND day_key = ?`, mKeep.ID, oldDay).Scan(&cnt)
+	if cnt != 0 {
+		t.Fatalf("expected old daily row (%s) to be pruned", oldDay)
+	}
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_daily WHERE member_id = ? AND day_key = ?`, mKeep.ID, keepDay).Scan(&cnt)
+	if cnt != 1 {
+		t.Fatalf("expected recent daily row (%s) to be kept", keepDay)
+	}
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_monthly WHERE member_id = ? AND cycle_key = ?`, mKeep.ID, oldMonth).Scan(&cnt)
+	if cnt != 0 {
+		t.Fatalf("expected old monthly row (%s) to be pruned", oldMonth)
+	}
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_monthly WHERE member_id = ? AND cycle_key = ?`, mKeep.ID, keepMonth).Scan(&cnt)
+	if cnt != 1 {
+		t.Fatalf("expected 18-month boundary monthly row (%s) to be kept", keepMonth)
+	}
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_batches WHERE batch_id = 'old-b'`).Scan(&cnt)
+	if cnt != 0 {
+		t.Fatalf("expected expired batch dedup row to be pruned")
+	}
+	_ = srv.store.db.QueryRow(`SELECT COUNT(*) FROM member_traffic_batches WHERE batch_id = 'fresh-b'`).Scan(&cnt)
+	if cnt != 1 {
+		t.Fatalf("expected fresh batch dedup row to be kept")
 	}
 }

@@ -1281,10 +1281,21 @@ func (s *Store) handleAgentReportAtWithNode(tokenHash, nodeID string, payload Ag
 }
 
 func (s *Store) PruneOldHistory() error {
-	now := time.Now().UnixMilli()
+	return s.pruneOldHistoryAt(time.Now())
+}
+
+func (s *Store) pruneOldHistoryAt(nowTime time.Time) error {
+	now := nowTime.UnixMilli()
 	metricsCutoff := now - 30*24*3600_000
 	edgeCutoff := now - 14*24*3600_000
 	auditCutoff := now - 180*24*3600_000
+	batchesCutoff := now - 24*3600_000
+
+	cstNow := nowTime.In(cstLocation)
+	dailyCutoffKey := cstNow.AddDate(0, 0, -180).Format("2006-01-02")
+	firstOfMonth := time.Date(cstNow.Year(), cstNow.Month(), 1, 0, 0, 0, 0, cstLocation)
+	monthlyCutoffKey := firstOfMonth.AddDate(0, -18, 0).Format("2006-01")
+
 	if _, err := s.db.Exec("DELETE FROM metrics_history WHERE ts < ?", metricsCutoff); err != nil {
 		return err
 	}
@@ -1292,6 +1303,15 @@ func (s *Store) PruneOldHistory() error {
 		return err
 	}
 	if _, err := s.db.Exec("DELETE FROM member_audit_logs WHERE created_at < ?", auditCutoff); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM member_traffic_daily WHERE day_key < ?", dailyCutoffKey); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM member_traffic_monthly WHERE cycle_key < ?", monthlyCutoffKey); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec("DELETE FROM member_traffic_batches WHERE created_at < ?", batchesCutoff); err != nil {
 		return err
 	}
 	s.pruneInsights(now)

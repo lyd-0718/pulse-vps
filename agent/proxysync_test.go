@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -416,5 +419,300 @@ func TestApplyAndReload_CheckFailRollbackAndIdempotency(t *testing.T) {
 	_, reloaded2, err := applier.ApplyAndReload(context.Background(), resp)
 	if err != nil || reloaded2 || len(cmds) != 0 {
 		t.Fatalf("expected idempotent no-op on identical config, got reloaded=%v cmds=%v err=%v", reloaded2, cmds, err)
+	}
+}
+
+func TestApplyProxyUsers_CleansV2RayAPIWhenStatsListenEmpty(t *testing.T) {
+	// Case 1: experimental only contains v2ray_api -> entire experimental object deleted
+	withOnlyV2Ray := []byte(`{
+  "inbounds": [
+    {"type": "anytls", "tag": "anytls-443", "users": [{"name": "u_11111111", "password": "pw1"}]}
+  ],
+  "experimental": {
+    "v2ray_api": {
+      "listen": "127.0.0.1:10085",
+      "stats": {"enabled": true, "users": ["u_11111111"]}
+    }
+  }
+}`)
+	resp := AgentProxyUsersResponse{
+		InboundTag:  "anytls-443",
+		StatsListen: "",
+		StdUsers:    []ProxyUserEntry{{Name: "u_11111111", Password: "pw1"}},
+	}
+	out1, _, err := ApplyProxyUsersToJSON(withOnlyV2Ray, resp, "")
+	if err != nil {
+		t.Fatalf("clean v2ray_api failed: %v", err)
+	}
+	var doc1 map[string]any
+	if err := json.Unmarshal(out1, &doc1); err != nil {
+		t.Fatalf("decode out1: %v", err)
+	}
+	if _, hasExp := doc1["experimental"]; hasExp {
+		t.Fatalf("expected empty experimental object to be deleted, got: %s", string(out1))
+	}
+
+	// Case 2: experimental has clash_api + v2ray_api -> only v2ray_api removed, clash_api preserved
+	withOtherExp := []byte(`{
+  "inbounds": [
+    {"type": "anytls", "tag": "anytls-443", "users": [{"name": "u_11111111", "password": "pw1"}]}
+  ],
+  "experimental": {
+    "clash_api": {"external_controller": "127.0.0.1:9090"},
+    "v2ray_api": {"listen": "127.0.0.1:10085"}
+  }
+}`)
+	out2, _, err := ApplyProxyUsersToJSON(withOtherExp, resp, "")
+	if err != nil {
+		t.Fatalf("clean v2ray_api preserving clash_api failed: %v", err)
+	}
+	var doc2 map[string]any
+	if err := json.Unmarshal(out2, &doc2); err != nil {
+		t.Fatalf("decode out2: %v", err)
+	}
+	exp, ok := doc2["experimental"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected experimental to remain when clash_api is present: %s", string(out2))
+	}
+	if _, hasV2Ray := exp["v2ray_api"]; hasV2Ray {
+		t.Fatalf("expected v2ray_api to be deleted: %s", string(out2))
+	}
+	if _, hasClash := exp["clash_api"]; !hasClash {
+		t.Fatalf("expected clash_api to be preserved: %s", string(out2))
+	}
+}
+
+func TestApplyProxyUsers_EmptyUsersInjectsIdempotentSentinel(t *testing.T) {
+	noStaticCfg := []byte(`{
+  "inbounds": [
+    {
+      "type": "anytls",
+      "tag": "anytls-443",
+      "users": [
+        {"name": "u_11111111", "password": "pw-u1"}
+      ]
+    }
+  ]
+}`)
+	// All active members exceeded/disabled under KeepLegacy=false -> inject sentinelNobodyUser
+	emptyResp := AgentProxyUsersResponse{
+		InboundTag:  "anytls-443",
+		KeepLegacy:  false,
+		StatsListen: "127.0.0.1:10085",
+		StdUsers:    []ProxyUserEntry{},
+	}
+	out1, counts1, err := ApplyProxyUsersToJSON(noStaticCfg, emptyResp, "")
+	if err != nil {
+		t.Fatalf("expected sentinel injection instead of refusing empty list: %v", err)
+	}
+	if counts1.StdCount != 0 || counts1.StaticCount != 0 || counts1.LegacyCount != 0 {
+		t.Fatalf("sentinel must not count as real user: %+v", counts1)
+	}
+	users1, _ := extractUsersAndRoutes(t, out1)
+	if len(users1) != 1 || len(users1[sentinelNobodyUser]) < 32 {
+		t.Fatalf("expected single sentinel user with strong CSPRNG password, got: %+v", users1)
+	}
+
+	// Second apply must reuse existing sentinel password -> byte-for-byte idempotent!
+	out2, _, err := ApplyProxyUsersToJSON(out1, emptyResp, "")
+	if err != nil {
+		t.Fatalf("second sentinel apply failed: %v", err)
+	}
+	if !bytes.Equal(out1, out2) {
+		t.Fatalf("sentinel apply is not idempotent!\nout1=%s\nout2=%s", string(out1), string(out2))
+	}
+
+	// When a real user returns, sentinel must be cleanly removed (NOT preserved as static user!)
+	restoreResp := emptyResp
+	restoreResp.StdUsers = []ProxyUserEntry{{Name: "u_22222222", Password: "pw-u2"}}
+	out3, counts3, err := ApplyProxyUsersToJSON(out2, restoreResp, "")
+	if err != nil {
+		t.Fatalf("restore user apply failed: %v", err)
+	}
+	users3, _ := extractUsersAndRoutes(t, out3)
+	if _, stillHasSentinel := users3[sentinelNobodyUser]; stillHasSentinel {
+		t.Fatalf("sentinel user leaked after real users returned: %+v", users3)
+	}
+	if len(users3) != 1 || users3["u_22222222"] != "pw-u2" || counts3.StaticCount != 0 || counts3.StdCount != 1 {
+		t.Fatalf("unexpected users/counts after restore: users=%+v counts=%+v", users3, counts3)
+	}
+
+	// Safety guard: when KeepLegacy=true and nothing resolves, still refuse empty user list
+	keepLegacyEmpty := AgentProxyUsersResponse{
+		InboundTag:     "anytls-443",
+		KeepLegacy:     true,
+		LegacyStdUsers: []string{"missing-legacy"},
+		StdUsers:       []ProxyUserEntry{},
+	}
+	if _, _, err := ApplyProxyUsersToJSON(noStaticCfg, keepLegacyEmpty, ""); err == nil {
+		t.Fatal("expected refusal when KeepLegacy=true produces empty user list")
+	}
+}
+
+func TestApplyAndReload_FallbackWhenV2RayAPINotIncluded(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "anytls.json")
+	orig := []byte(`{
+  "inbounds": [
+    {"type": "anytls", "tag": "anytls-443", "users": [{"name": "u_00000001", "password": "old-pw"}]}
+  ]
+}`)
+	if err := os.WriteFile(cfgPath, orig, 0o640); err != nil {
+		t.Fatalf("write orig: %v", err)
+	}
+
+	resp := AgentProxyUsersResponse{
+		Hash:        "h-degraded",
+		ServiceName: "sing-box",
+		SingBoxBin:  "/usr/bin/sing-box",
+		ConfigPath:  cfgPath,
+		InboundTag:  "anytls-443",
+		KeepLegacy:  false,
+		StatsListen: "127.0.0.1:10085",
+		StdUsers:    []ProxyUserEntry{{Name: "u_11111111", Password: "new-pw"}},
+	}
+
+	var checkCount, restartCount int
+	applier := &ProxySyncApplier{
+		LivenessWait: 5 * time.Millisecond,
+		RunCmd: func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			if strings.HasSuffix(name, "sing-box") && len(args) >= 3 && args[0] == "check" {
+				checkCount++
+				b, _ := os.ReadFile(args[2])
+				if strings.Contains(string(b), "v2ray_api") {
+					return []byte("FATAL[0000] decode config: v2ray api is not included in this build, rebuild with -tags with_v2ray_api"), errors.New("exit 1")
+				}
+				return []byte("ok"), nil
+			}
+			if name == "systemctl" && len(args) >= 1 && args[0] == "restart" {
+				restartCount++
+				return []byte("ok"), nil
+			}
+			if name == "systemctl" && len(args) >= 1 && args[0] == "is-active" {
+				return []byte("active\n"), nil
+			}
+			return []byte("ok"), nil
+		},
+	}
+
+	counts, reloaded, err := applier.ApplyAndReload(context.Background(), resp)
+	if err != nil {
+		t.Fatalf("expected graceful fallback without error, got: %v", err)
+	}
+	if !reloaded || !counts.StatsDegraded || counts.StatsWarning == "" || counts.EffectiveStatsListen != "" {
+		t.Fatalf("unexpected degraded counts/reloaded: reloaded=%v counts=%+v", reloaded, counts)
+	}
+	if checkCount != 2 || restartCount != 1 {
+		t.Fatalf("expected 2 checks (with/without v2ray_api) and 1 restart, got checks=%d restarts=%d", checkCount, restartCount)
+	}
+	written, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(written), "v2ray_api") {
+		t.Fatalf("fallback config must not contain v2ray_api: %s", string(written))
+	}
+	users, _ := extractUsersAndRoutes(t, written)
+	if users["u_11111111"] != "new-pw" || users["u_00000001"] != "" {
+		t.Fatalf("fallback must still apply AnyTLS user revocation/sync: %+v", users)
+	}
+
+	// Second apply with same response must be an idempotent no-op (no restart) while reporting StatsDegraded
+	checkCount, restartCount = 0, 0
+	counts2, reloaded2, err := applier.ApplyAndReload(context.Background(), resp)
+	if err != nil || reloaded2 || !counts2.StatsDegraded || restartCount != 0 {
+		t.Fatalf("expected idempotent degraded no-op, got reloaded=%v restarts=%d counts=%+v err=%v", reloaded2, restartCount, counts2, err)
+	}
+}
+
+func TestProxySyncWorker_OnStatsAddrOrderingAndFailureIsolation(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "anytls.json")
+	if err := os.WriteFile(cfgPath, []byte(`{
+  "inbounds": [
+    {"type": "anytls", "tag": "anytls-443", "users": [{"name": "u_11111111", "password": "pw1"}]}
+  ]
+}`), 0o640); err != nil {
+		t.Fatalf("write cfg: %v", err)
+	}
+
+	var desiredResp AgentProxyUsersResponse
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(desiredResp)
+	}))
+	defer srv.Close()
+
+	worker := NewProxySyncWorker(srv.URL, "tok", srv.Client())
+	worker.applier.LivenessWait = 5 * time.Millisecond
+
+	currentAddr := "127.0.0.1:10085"
+	var beforeRestartSeenAddr string
+	var onStatsCalls []string
+	worker.onStatsAddr = func(addr string) {
+		currentAddr = addr
+		onStatsCalls = append(onStatsCalls, addr)
+	}
+	worker.applier.BeforeRestart = func(ctx context.Context) {
+		beforeRestartSeenAddr = currentAddr
+	}
+
+	// Case 1: Port change 10085 -> 10086 succeeds -> BeforeRestart MUST see OLD addr (10085), then onStatsAddr gets NEW (10086)
+	desiredResp = AgentProxyUsersResponse{
+		Hash:        "h-port-change",
+		ServiceName: "sing-box",
+		SingBoxBin:  "/usr/bin/sing-box",
+		ConfigPath:  cfgPath,
+		InboundTag:  "anytls-443",
+		StatsListen: "127.0.0.1:10086",
+		StdUsers:    []ProxyUserEntry{{Name: "u_11111111", Password: "pw1"}},
+	}
+	worker.applier.RunCmd = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "systemctl" && len(args) >= 1 && args[0] == "is-active" {
+			return []byte("active\n"), nil
+		}
+		return []byte("ok"), nil
+	}
+	worker.syncOnce(context.Background())
+	if beforeRestartSeenAddr != "127.0.0.1:10085" {
+		t.Fatalf("BeforeRestart must poll OLD stats addr 127.0.0.1:10085, saw %q", beforeRestartSeenAddr)
+	}
+	if currentAddr != "127.0.0.1:10086" || len(onStatsCalls) != 1 {
+		t.Fatalf("expected onStatsAddr called once with new addr after reload, current=%q calls=%v", currentAddr, onStatsCalls)
+	}
+
+	// Case 2: Next sync changes port to 10087 but sing-box check fails -> onStatsAddr MUST NOT be called!
+	desiredResp.Hash = "h-fail"
+	desiredResp.StatsListen = "127.0.0.1:10087"
+	worker.applier.RunCmd = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if strings.HasSuffix(name, "sing-box") {
+			return []byte("syntax error"), errors.New("exit 1")
+		}
+		return []byte("ok"), nil
+	}
+	worker.syncOnce(context.Background())
+	if currentAddr != "127.0.0.1:10086" || len(onStatsCalls) != 1 {
+		t.Fatalf("failed ApplyAndReload must NOT mutate stats addr! current=%q calls=%v", currentAddr, onStatsCalls)
+	}
+
+	// Case 3: Degraded fallback (no with_v2ray_api) -> onStatsAddr called with "", status State="ok" & StatsDegraded=true
+	desiredResp.Hash = "h-degraded-worker"
+	desiredResp.StatsListen = "127.0.0.1:10088"
+	worker.applier.RunCmd = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if strings.HasSuffix(name, "sing-box") && len(args) >= 3 && args[0] == "check" {
+			b, _ := os.ReadFile(args[2])
+			if strings.Contains(string(b), "v2ray_api") {
+				return []byte("v2ray api is not included in this build"), errors.New("exit 1")
+			}
+			return []byte("ok"), nil
+		}
+		if name == "systemctl" && len(args) >= 1 && args[0] == "is-active" {
+			return []byte("active\n"), nil
+		}
+		return []byte("ok"), nil
+	}
+	worker.syncOnce(context.Background())
+	if currentAddr != "" {
+		t.Fatalf("expected degraded fallback to clear stats addr, got %q", currentAddr)
+	}
+	st := worker.StatusSnapshot()
+	if st == nil || st.State != "ok" || !st.StatsDegraded || st.StatsWarning == "" || st.LastError != "" {
+		t.Fatalf("unexpected degraded worker status: %+v", st)
 	}
 }

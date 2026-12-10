@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,10 +28,30 @@ const sentinelNobodyUser = "__prism_nobody__"
 var reManagedAnyTLSUser = regexp.MustCompile(`^u_[a-f0-9]{8}(_res)?$`)
 
 type ApplyCounts struct {
-	StdCount    int
-	ResCount    int
-	StaticCount int
-	LegacyCount int
+	StdCount             int
+	ResCount             int
+	StaticCount          int
+	LegacyCount          int
+	EffectiveStatsListen string
+	StatsDegraded        bool
+	StatsWarning         string
+}
+
+func generateSentinelPassword() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+func isV2RayAPIUnsupportedError(out []byte, err error) bool {
+	combined := strings.ToLower(string(out))
+	if err != nil {
+		combined += " " + strings.ToLower(err.Error())
+	}
+	return strings.Contains(combined, "v2ray api is not included") ||
+		strings.Contains(combined, "with_v2ray_api")
 }
 
 // CommandRunner executes external validation/reload commands. Overridden in unit tests.
@@ -234,6 +256,7 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 
 	staticUsers := make([]map[string]any, 0)
 	liveLegacy := make(map[string]map[string]any)
+	var existingSentinelPw string
 	if existingUsers, ok := targetInbound["users"].([]any); ok {
 		for _, item := range existingUsers {
 			um, ok := item.(map[string]any)
@@ -241,6 +264,12 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 				continue
 			}
 			uname := stringField(um, "name")
+			if uname == sentinelNobodyUser {
+				if pw := stringField(um, "password"); pw != "" {
+					existingSentinelPw = pw
+				}
+				continue
+			}
 			if reManagedAnyTLSUser.MatchString(uname) {
 				continue
 			}
@@ -349,7 +378,21 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 	}
 
 	if len(finalUsers) == 0 {
-		return nil, counts, errors.New("refusing to write empty AnyTLS user list")
+		if len(resp.StdUsers) == 0 && !resp.KeepLegacy {
+			pw := existingSentinelPw
+			if pw == "" {
+				var err error
+				pw, err = generateSentinelPassword()
+				if err != nil {
+					return nil, counts, fmt.Errorf("generate sentinel password failed: %w", err)
+				}
+			}
+			if err := appendUser(map[string]any{"name": sentinelNobodyUser, "password": pw}); err != nil {
+				return nil, counts, err
+			}
+		} else {
+			return nil, counts, errors.New("refusing to write empty AnyTLS user list")
+		}
 	}
 	targetInbound["users"] = finalUsers
 
@@ -438,6 +481,13 @@ func ApplyProxyUsersToJSON(raw []byte, resp AgentProxyUsersResponse, legacyCache
 				"enabled": len(statsUsers) > 0,
 				"users":   statsUsers,
 			},
+		}
+	} else if expObj, ok := root["experimental"].(map[string]any); ok && expObj != nil {
+		if _, had := expObj["v2ray_api"]; had {
+			delete(expObj, "v2ray_api")
+			if len(expObj) == 0 {
+				delete(root, "experimental")
+			}
 		}
 	}
 
@@ -576,6 +626,7 @@ func (a *ProxySyncApplier) ApplyAndReload(ctx context.Context, resp AgentProxyUs
 	if err != nil {
 		return counts, false, err
 	}
+	counts.EffectiveStatsListen = strings.TrimSpace(resp.StatsListen)
 
 	// Idempotent no-op: if config already matches byte-for-byte (e.g. after agent restart), skip reload!
 	if bytes.Equal(patched, existingRaw) {
@@ -597,7 +648,36 @@ func (a *ProxySyncApplier) ApplyAndReload(ctx context.Context, resp AgentProxyUs
 	// Step 2: Validate with sing-box check BEFORE touching live config.
 	if out, err := a.run(ctx, 10*time.Second, resp.SingBoxBin, "check", "-c", tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
-		return counts, false, fmt.Errorf("sing-box check failed: %v (%s)", err, trimErrOutput(out))
+		if strings.TrimSpace(resp.StatsListen) != "" && isV2RayAPIUnsupportedError(out, err) {
+			// Graceful fallback: sing-box binary was built without -tags with_v2ray_api.
+			// Never block AnyTLS credential revocation/sync because of traffic stats!
+			warnMsg := fmt.Sprintf("sing-box 未编译 with_v2ray_api，已降级关闭流量统计并完成账号同步 (%s)", trimErrOutput(out))
+			if runes := []rune(warnMsg); len(runes) > 200 {
+				warnMsg = string(runes[:200]) + "..."
+			}
+			fallbackResp := resp
+			fallbackResp.StatsListen = ""
+			fbPatched, fbCounts, fbErr := ApplyProxyUsersToJSON(existingRaw, fallbackResp, legacyCachePath)
+			if fbErr != nil {
+				return counts, false, fbErr
+			}
+			fbCounts.EffectiveStatsListen = ""
+			fbCounts.StatsDegraded = true
+			fbCounts.StatsWarning = warnMsg
+			counts = fbCounts
+			if bytes.Equal(fbPatched, existingRaw) {
+				return counts, false, nil
+			}
+			if werr := writeFilePreserveOwnership(tmpPath, fbPatched, own); werr != nil {
+				return counts, false, fmt.Errorf("write fallback temp config %s failed: %w", tmpPath, werr)
+			}
+			if fbOut, fbCheckErr := a.run(ctx, 10*time.Second, resp.SingBoxBin, "check", "-c", tmpPath); fbCheckErr != nil {
+				_ = os.Remove(tmpPath)
+				return counts, false, fmt.Errorf("sing-box fallback check failed: %v (%s)", fbCheckErr, trimErrOutput(fbOut))
+			}
+		} else {
+			return counts, false, fmt.Errorf("sing-box check failed: %v (%s)", err, trimErrOutput(out))
+		}
 	}
 
 	// Step 3: Atomic replace.
@@ -777,14 +857,14 @@ func (w *ProxySyncWorker) syncOnce(ctx context.Context) {
 		return
 	}
 
-	if w.onStatsAddr != nil {
-		w.onStatsAddr(resp.StatsListen)
-	}
-
 	counts, reloaded, err := w.applier.ApplyAndReload(ctx, *resp)
 	if err != nil {
 		w.recordFailure(resp.Hash, nowMs, err)
 		return
+	}
+
+	if w.onStatsAddr != nil {
+		w.onStatsAddr(counts.EffectiveStatsListen)
 	}
 
 	doneMs := time.Now().UnixMilli()
@@ -801,6 +881,8 @@ func (w *ProxySyncWorker) syncOnce(ctx context.Context) {
 		ResCount:      counts.ResCount,
 		StaticCount:   counts.StaticCount,
 		KeepLegacy:    resp.KeepLegacy,
+		StatsDegraded: counts.StatsDegraded,
+		StatsWarning:  counts.StatsWarning,
 		LastError:     "",
 		LastAttemptAt: doneMs,
 	}
@@ -810,8 +892,13 @@ func (w *ProxySyncWorker) syncOnce(ctx context.Context) {
 	if reloaded {
 		action = "reloaded"
 	}
-	log.Printf("proxysync %s ok (hash=%s std=%d res=%d static=%d keepLegacy=%v)",
-		action, shortHash(resp.Hash), counts.StdCount, counts.ResCount, counts.StaticCount, resp.KeepLegacy)
+	if counts.StatsDegraded {
+		log.Printf("proxysync %s ok with stats degraded (hash=%s std=%d res=%d static=%d keepLegacy=%v warning=%s)",
+			action, shortHash(resp.Hash), counts.StdCount, counts.ResCount, counts.StaticCount, resp.KeepLegacy, counts.StatsWarning)
+	} else {
+		log.Printf("proxysync %s ok (hash=%s std=%d res=%d static=%d keepLegacy=%v)",
+			action, shortHash(resp.Hash), counts.StdCount, counts.ResCount, counts.StaticCount, resp.KeepLegacy)
+	}
 }
 
 func (w *ProxySyncWorker) recordFailure(hash string, attemptMs int64, err error) {
@@ -848,12 +935,16 @@ func (w *ProxySyncWorker) recordFailure(hash string, attemptMs int64, err error)
 	var prevAppliedAt int64
 	var prevStd, prevRes, prevStatic int
 	var prevKeepLegacy bool
+	var prevStatsDegraded bool
+	var prevStatsWarning string
 	if w.status != nil {
 		prevAppliedAt = w.status.AppliedAt
 		prevStd = w.status.StdCount
 		prevRes = w.status.ResCount
 		prevStatic = w.status.StaticCount
 		prevKeepLegacy = w.status.KeepLegacy
+		prevStatsDegraded = w.status.StatsDegraded
+		prevStatsWarning = w.status.StatsWarning
 	}
 	w.status = &ProxySyncStatus{
 		State:         "error",
@@ -863,6 +954,8 @@ func (w *ProxySyncWorker) recordFailure(hash string, attemptMs int64, err error)
 		ResCount:      prevRes,
 		StaticCount:   prevStatic,
 		KeepLegacy:    prevKeepLegacy,
+		StatsDegraded: prevStatsDegraded,
+		StatsWarning:  prevStatsWarning,
 		LastError:     errMsg,
 		LastAttemptAt: attemptMs,
 	}

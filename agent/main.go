@@ -55,6 +55,7 @@ func main() {
 	probeInterval := flag.Duration("probe-interval", 20*time.Second, "Async TCP/HTTP probe interval")
 	dockerSock := flag.String("docker-sock", "/var/run/docker.sock", "Docker unix socket path")
 	netIface := flag.String("iface", "", "Network interface to monitor (auto-detects Linux default public route interface if empty)")
+	trafficStatePath := flag.String("traffic-state", "", "Optional path to persist unacked per-user traffic deltas on shutdown (defaults to /var/lib/pulse-vps-agent/traffic-state.json with temp fallback)")
 	once := flag.Bool("once", false, "Collect once, send report, and exit")
 	flag.Parse()
 
@@ -76,6 +77,13 @@ func main() {
 		AgentVersion, collector.SelectedIface(), interval.String(), probeInterval.String())
 	httpClient := &http.Client{Timeout: 8 * time.Second}
 	trafficCollector := NewTrafficCollector()
+	if !*once {
+		statePath := resolveTrafficStatePath(*trafficStatePath)
+		trafficCollector.SetStatePath(statePath)
+		if err := trafficCollector.LoadState(); err != nil {
+			log.Printf("warning: failed to load persisted traffic state (%s): %v", statePath, err)
+		}
+	}
 	proxySync := NewProxySyncWorker(*serverURL, *token, httpClient)
 	proxySync.onStatsAddr = trafficCollector.SetAddr
 	proxySync.applier.BeforeRestart = func(bctx context.Context) {
@@ -90,6 +98,9 @@ func main() {
 	select {
 	case <-time.After(1100 * time.Millisecond):
 	case <-ctx.Done():
+		if !*once {
+			_ = trafficCollector.SaveState()
+		}
 		return
 	}
 
@@ -172,19 +183,19 @@ func main() {
 	}
 
 	var lastSummaryLog time.Time
-	pushOnce := func(syncProbes bool) error {
+	pushOnce := func(reqCtx context.Context, syncProbes bool) error {
 		var probes []NodeProbeResult
 		if syncProbes {
-			probes = RunProbes(ctx, getTargets())
+			probes = RunProbes(reqCtx, getTargets())
 		} else {
 			probes = getProbes()
 		}
-		payload := collector.Collect(ctx, probes)
+		payload := collector.Collect(reqCtx, probes)
 		payload.ProxySyncStatus = proxySync.StatusSnapshot()
 		if !*once {
 			payload.UserTrafficBatch = trafficCollector.NextBatch(payload.RunID)
 		}
-		resp, err := sendReport(ctx, httpClient, *serverURL, *token, payload)
+		resp, err := sendReport(reqCtx, httpClient, *serverURL, *token, payload)
 		if err != nil {
 			return err
 		}
@@ -210,7 +221,7 @@ func main() {
 		return nil
 	}
 
-	if err := pushOnce(false); err != nil {
+	if err := pushOnce(ctx, false); err != nil {
 		if *once {
 			log.Fatalf("report failed: %v", err)
 		}
@@ -220,7 +231,7 @@ func main() {
 	if *once {
 		if len(getTargets()) > 0 {
 			time.Sleep(300 * time.Millisecond)
-			if err := pushOnce(true); err != nil {
+			if err := pushOnce(ctx, true); err != nil {
 				log.Fatalf("second pass with probes failed: %v", err)
 			}
 		}
@@ -233,11 +244,16 @@ func main() {
 	for {
 		select {
 		case <-ticker.C:
-			if err := pushOnce(false); err != nil {
+			if err := pushOnce(ctx, false); err != nil {
 				log.Printf("report error: %v", err)
 			}
 		case <-ctx.Done():
-			log.Println("agent shutting down")
+			log.Println("agent shutting down, flushing pending traffic")
+			if err := flushTrafficOnShutdown(trafficCollector, func(flushCtx context.Context) error {
+				return pushOnce(flushCtx, false)
+			}); err != nil {
+				log.Printf("shutdown persist traffic state failed: %v", err)
+			}
 			return
 		}
 	}

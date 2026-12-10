@@ -448,6 +448,8 @@ export interface ProxySyncStatusDto {
   resCount?: number;
   staticCount?: number;
   keepLegacy: boolean;
+  statsDegraded?: boolean;
+  statsWarning?: string;
   lastError?: string;
   lastAttemptAt?: number;
 }

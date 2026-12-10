@@ -1,0 +1,142 @@
+name: Build sing-box with v2ray_api
+
+on:
+  workflow_dispatch:
+    inputs:
+      singbox_version:
+        description: "Upstream SagerNet/sing-box version (e.g. 1.14.6)"
+        required: true
+        default: "1.14.6"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-singbox-stats
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      RAW_VERSION: ${{ inputs.singbox_version }}
+      BUILD_TAGS: with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_acme,with_clash_api,with_v2ray_api
+      ROLLING_TAG: singbox-stats
+      GOTOOLCHAIN: auto
+    steps:
+      - name: Validate sing-box version input
+        id: ver
+        run: |
+          set -euo pipefail
+          ver="$(printf '%s' "${RAW_VERSION}" | tr -d '[:space:]')"
+          ver="${ver#v}"
+          if [[ ! "${ver}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid singbox_version: ${RAW_VERSION}" >&2
+            exit 1
+          fi
+          echo "version=${ver}" >> "${GITHUB_OUTPUT}"
+          echo "tag=v${ver}" >> "${GITHUB_OUTPUT}"
+          echo "release_tag=singbox-stats-v${ver}" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout upstream SagerNet/sing-box
+        uses: actions/checkout@v4
+        with:
+          repository: SagerNet/sing-box
+          ref: ${{ steps.ver.outputs.tag }}
+          path: sing-box
+          fetch-depth: 1
+
+      - name: Set up Go matching sing-box go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: sing-box/go.mod
+          cache: true
+          cache-dependency-path: sing-box/go.sum
+
+      - name: Build static Linux amd64 & arm64 binaries with v2ray_api
+        env:
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          LDFLAGS="-X github.com/sagernet/sing-box/constant.Version=${VER} -s -w -buildid="
+
+          pushd sing-box >/dev/null
+          for arch in amd64 arm64; do
+            echo "==> Building linux/${arch} (tags=${BUILD_TAGS})"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" \
+              go build -v -trimpath \
+                -tags "${BUILD_TAGS}" \
+                -ldflags "${LDFLAGS}" \
+                -o "../dist/sing-box-linux-${arch}" \
+                ./cmd/sing-box
+          done
+          popd >/dev/null
+
+          chmod 0755 dist/sing-box-linux-amd64 dist/sing-box-linux-arm64
+          echo "==> Verifying linux/amd64 binary version & with_v2ray_api tag"
+          ./dist/sing-box-linux-amd64 version | tee dist/version.txt
+          grep -Fq "with_v2ray_api" dist/version.txt
+
+          (cd dist && sha256sum sing-box-linux-amd64 sing-box-linux-arm64 > SHA256SUMS)
+          cat dist/SHA256SUMS
+
+      - name: Publish versioned and rolling singbox-stats GitHub Releases (never hijacking releases/latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.ver.outputs.version }}
+          VERSIONED_TAG: ${{ steps.ver.outputs.release_tag }}
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          NOTES_FILE="$(mktemp)"
+          trap 'rm -f "${NOTES_FILE}"' EXIT
+          {
+            echo "Official SagerNet/sing-box \`v${VER}\` compiled from source with \`with_v2ray_api\` enabled for Prism per-member traffic accounting."
+            echo ""
+            echo "- **Build tags**: \`${BUILD_TAGS}\`"
+            echo "- **Install / upgrade on any VPS**: \`curl -fsSL https://vps.ydiws.xyz/install-singbox.sh | sudo bash\`"
+            echo ""
+            echo "### SHA256SUMS"
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } > "${NOTES_FILE}"
+
+          publish_release() {
+            local rel_tag="$1"
+            local rel_title="$2"
+            if gh release view "${rel_tag}" --repo "${REPO}" >/dev/null 2>&1; then
+              gh release upload "${rel_tag}" \
+                dist/sing-box-linux-amd64 \
+                dist/sing-box-linux-arm64 \
+                dist/SHA256SUMS \
+                --repo "${REPO}" \
+                --clobber
+              gh release edit "${rel_tag}" \
+                --repo "${REPO}" \
+                --title "${rel_title}" \
+                --notes-file "${NOTES_FILE}" \
+                --latest=false
+            else
+              gh release create "${rel_tag}" \
+                dist/sing-box-linux-amd64 \
+                dist/sing-box-linux-arm64 \
+                dist/SHA256SUMS \
+                --repo "${REPO}" \
+                --target "${COMMIT_SHA}" \
+                --title "${rel_title}" \
+                --notes-file "${NOTES_FILE}" \
+                --latest=false
+            fi
+          }
+
+          # 1. Versioned archive release (immutable reference)
+          publish_release "${VERSIONED_TAG}" "sing-box v${VER} (with_v2ray_api)"
+
+          # 2. Stable rolling release tag consumed by /install-singbox.sh
+          #    Explicit --latest=false guarantees pulse-vps-agent's releases/latest is NEVER hijacked.
+          publish_release "${ROLLING_TAG}" "sing-box v${VER} (with_v2ray_api · latest)"

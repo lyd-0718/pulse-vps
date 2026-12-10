@@ -180,13 +180,16 @@ func ValidateAndNormalizeProxySyncConfig(in ProxySyncConfigDto) (ProxySyncConfig
 		StatsListen:      strings.TrimSpace(in.StatsListen),
 		StaggerSec:       clampInt(in.StaggerSec, 0, 120),
 	}
+	if strings.EqualFold(cfg.StatsListen, "off") {
+		cfg.StatsListen = "off"
+	}
 	if !cfg.Enabled && cfg.ConfigPath == "" && cfg.ServiceName == "" {
 		return cfg, nil
 	}
-	if cfg.StatsListen != "" {
+	if cfg.StatsListen != "" && cfg.StatsListen != "off" {
 		host, portStr, err := net.SplitHostPort(cfg.StatsListen)
 		if err != nil {
-			return cfg, errors.New("statsListen 必须是 host:port 格式（例如 127.0.0.1:10085）")
+			return cfg, errors.New("statsListen 必须是 host:port 格式（例如 127.0.0.1:10085），或填 \"off\" 关闭流量统计")
 		}
 		if host != "127.0.0.1" && host != "::1" && host != "localhost" {
 			return cfg, errors.New("statsListen 仅允许绑定回环地址（127.0.0.1 / ::1 / localhost）")
@@ -496,6 +499,8 @@ func (c *ProxySyncCoordinator) BuildNodeProxyUsers(node *nodeRow) (*AgentProxyUs
 	statsListen := normCfg.StatsListen
 	if statsListen == "" {
 		statsListen = defaultStatsListen
+	} else if strings.EqualFold(statsListen, "off") {
+		statsListen = ""
 	}
 	resp := &AgentProxyUsersResponse{
 		ServiceName:      normCfg.ServiceName,

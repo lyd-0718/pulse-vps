@@ -1006,6 +1006,16 @@ func (srv *Server) registerMemberRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
+		if _, err = tx.Exec("DELETE FROM member_traffic_monthly WHERE member_id = ?", id); err != nil {
+			_ = tx.Rollback()
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if _, err = tx.Exec("DELETE FROM member_traffic_daily WHERE member_id = ?", id); err != nil {
+			_ = tx.Rollback()
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 		_, err = tx.Exec("DELETE FROM members WHERE id = ?", id)
 		if err != nil {
 			_ = tx.Rollback()

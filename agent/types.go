@@ -97,6 +97,8 @@ type ProxySyncStatus struct {
 	ResCount      int    `json:"resCount,omitempty"`
 	StaticCount   int    `json:"staticCount,omitempty"`
 	KeepLegacy    bool   `json:"keepLegacy"`
+	StatsDegraded bool   `json:"statsDegraded,omitempty"`
+	StatsWarning  string `json:"statsWarning,omitempty"`
 	LastError     string `json:"lastError,omitempty"`
 	LastAttemptAt int64  `json:"lastAttemptAt,omitempty"`
 }

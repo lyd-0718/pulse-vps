@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -138,6 +138,8 @@ export function TeamView({ onToast }: TeamViewProps) {
   >(null);
 
   // Member Hits, Traffic & Audit detail modal
+  const inspectReqIdRef = useRef(0);
+  const inspectTrafficReqIdRef = useRef(0);
   const [inspectMember, setInspectMember] = useState<MemberDto | null>(null);
   const [hits, setHits] = useState<SubHitDto[]>([]);
   const [hitsLoading, setHitsLoading] = useState(false);
@@ -330,7 +332,12 @@ export function TeamView({ onToast }: TeamViewProps) {
   };
 
   const handleSaveDefaultQuota = () => {
-    const parsed = Number(defaultQuotaDraft.trim());
+    const trimmed = defaultQuotaDraft.trim();
+    if (trimmed === "") {
+      onToast("默认月配额不能为空；如需不限流量请明确填写 0", "error");
+      return;
+    }
+    const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || (parsed !== 0 && (parsed < 1 || parsed > 100000))) {
       onToast("默认月配额请填 0（不限）或 1 ~ 100000 之间的数字", "error");
       return;
@@ -434,7 +441,8 @@ export function TeamView({ onToast }: TeamViewProps) {
     if (formQuotaMode === "unlimited") {
       quotaGb = 0;
     } else if (formQuotaMode === "custom") {
-      const parsed = Number(formQuotaCustomGb.trim());
+      const trimmed = formQuotaCustomGb.trim();
+      const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
       if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100000) {
         setFormError("自定义月配额需为 1 ~ 100000 之间的数字（单位 GB）");
         return;
@@ -535,13 +543,33 @@ export function TeamView({ onToast }: TeamViewProps) {
         const res = await api.deleteMember(member.id);
         setMembers((prev) => prev.filter((x) => x.id !== member.id));
         setSync(res.sync);
+        if (inspectMember?.id === member.id) {
+          closeInspectMember();
+        }
         void loadProxyStatus();
         onToast(`已删除「${member.name}」并通知全部节点吊销代理密码`);
       } else if (type === "resetTraffic") {
         const res = await api.resetMemberTraffic(member.id);
         setMembers((prev) => prev.map((x) => (x.id === member.id ? res.member : x)));
         setSync(res.sync);
-        setInspectMember((cur) => (cur?.id === member.id ? res.member : cur));
+        if (inspectMember?.id === member.id) {
+          setInspectMember(res.member);
+          const trafficReqId = ++inspectTrafficReqIdRef.current;
+          void Promise.allSettled([
+            api.fetchMemberTraffic(member.id, 14),
+            api.fetchMemberAudit(member.id, 30),
+          ]).then(([trafficRes, auditRes]) => {
+            if (inspectTrafficReqIdRef.current !== trafficReqId) return;
+            if (trafficRes.status === "fulfilled") {
+              setMemberMonthlyTraffic(trafficRes.value.monthly);
+              setMemberDailyTraffic(trafficRes.value.daily);
+              setInspectMember((cur) => (cur?.id === member.id ? { ...cur, traffic: trafficRes.value.current } : cur));
+            }
+            if (auditRes.status === "fulfilled") {
+              setMemberAudit(auditRes.value.logs);
+            }
+          });
+        }
         void loadProxyStatus();
         onToast(`已清空「${member.name}」${res.cycleKey} 本月自建流量统计`);
       } else {
@@ -559,7 +587,16 @@ export function TeamView({ onToast }: TeamViewProps) {
     }
   };
 
+  const closeInspectMember = () => {
+    inspectReqIdRef.current += 1;
+    inspectTrafficReqIdRef.current += 1;
+    setInspectMember(null);
+    setHitsLoading(false);
+  };
+
   const openInspectMember = async (m: MemberDto) => {
+    const reqId = ++inspectReqIdRef.current;
+    const trafficReqId = ++inspectTrafficReqIdRef.current;
     setInspectMember(m);
     setHits([]);
     setHitsError("");
@@ -573,21 +610,27 @@ export function TeamView({ onToast }: TeamViewProps) {
         api.fetchMemberAudit(m.id, 30),
         api.fetchMemberTraffic(m.id, 14),
       ]);
-      if (hitsRes.status === "fulfilled") {
-        setHits(hitsRes.value.hits);
-      } else {
-        setHitsError(hitsRes.reason instanceof Error ? hitsRes.reason.message : "无法获取拉取日志");
+      if (inspectReqIdRef.current === reqId) {
+        if (hitsRes.status === "fulfilled") {
+          setHits(hitsRes.value.hits);
+        } else {
+          setHitsError(hitsRes.reason instanceof Error ? hitsRes.reason.message : "无法获取拉取日志");
+        }
       }
-      if (auditRes.status === "fulfilled") {
-        setMemberAudit(auditRes.value.logs);
-      }
-      if (trafficRes.status === "fulfilled") {
-        setMemberMonthlyTraffic(trafficRes.value.monthly);
-        setMemberDailyTraffic(trafficRes.value.daily);
-        setInspectMember((cur) => (cur?.id === m.id ? { ...cur, traffic: trafficRes.value.current } : cur));
+      if (inspectTrafficReqIdRef.current === trafficReqId) {
+        if (auditRes.status === "fulfilled") {
+          setMemberAudit(auditRes.value.logs);
+        }
+        if (trafficRes.status === "fulfilled") {
+          setMemberMonthlyTraffic(trafficRes.value.monthly);
+          setMemberDailyTraffic(trafficRes.value.daily);
+          setInspectMember((cur) => (cur?.id === m.id ? { ...cur, traffic: trafficRes.value.current } : cur));
+        }
       }
     } finally {
-      setHitsLoading(false);
+      if (inspectReqIdRef.current === reqId) {
+        setHitsLoading(false);
+      }
     }
   };
 
@@ -861,7 +904,7 @@ export function TeamView({ onToast }: TeamViewProps) {
                     type="number"
                     min={0}
                     max={100000}
-                    step="1"
+                    step="any"
                     value={defaultQuotaDraft}
                     onChange={(e) => setDefaultQuotaDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -875,7 +918,7 @@ export function TeamView({ onToast }: TeamViewProps) {
                   />
                   <span className="pointer-events-none absolute right-2 text-[11px] text-[#566176]">GB</span>
                 </div>
-                {Number(defaultQuotaDraft) !== (sync.defaultQuotaGb ?? 500) && (
+                {defaultQuotaDraft.trim() !== "" && Number(defaultQuotaDraft.trim()) !== (sync.defaultQuotaGb ?? 500) && (
                   <button
                     type="button"
                     disabled={quotaSettingsBusy}
@@ -1000,13 +1043,16 @@ export function TeamView({ onToast }: TeamViewProps) {
                 const st = node.status;
                 const isErr = st?.state === "error";
                 const isOk = node.inSync;
+                const isDegraded = isOk && Boolean(st?.statsDegraded);
                 return (
                   <div
                     key={node.nodeId}
                     title={
                       isErr && st?.lastError
                         ? `同步失败：${st.lastError}`
-                        : `配置：${node.config?.configPath || ""} · 期望哈希 ${node.desiredHash?.slice(0, 8) || "—"}`
+                        : isDegraded
+                          ? st?.statsWarning || "sing-box 未编译 with_v2ray_api，流量统计已降级（账号同步正常）"
+                          : `配置：${node.config?.configPath || ""} · 期望哈希 ${node.desiredHash?.slice(0, 8) || "—"}`
                     }
                     className={`inline-flex items-center gap-2 rounded-[12px] px-3 py-1.5 text-[12px] ${
                       isErr
@@ -1035,6 +1081,11 @@ export function TeamView({ onToast }: TeamViewProps) {
                               ? `滚动排队 (${node.pendingDelaySec}s)`
                               : "等待 Agent 拉取"}
                     </span>
+                    {isDegraded && (
+                      <span className="rounded-full bg-[#FF9500]/16 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#7a3600]">
+                        统计降级
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -1587,7 +1638,7 @@ export function TeamView({ onToast }: TeamViewProps) {
                     type="number"
                     min={1}
                     max={100000}
-                    step="1"
+                    step="any"
                     value={formQuotaCustomGb}
                     onChange={(e) => setFormQuotaCustomGb(e.target.value)}
                     placeholder="例如：200"
@@ -1726,7 +1777,7 @@ export function TeamView({ onToast }: TeamViewProps) {
       {/* Member Hits & Audit Modal */}
       <AccessibleModal
         open={inspectMember !== null}
-        onClose={() => setInspectMember(null)}
+        onClose={closeInspectMember}
         ariaLabel="订阅拉取记录与审计"
       >
         {inspectMember && (
@@ -1742,7 +1793,7 @@ export function TeamView({ onToast }: TeamViewProps) {
               </div>
               <button
                 type="button"
-                onClick={() => setInspectMember(null)}
+                onClick={closeInspectMember}
                 aria-label="关闭窗口"
                 className="liquid-btn flex h-8 w-8 items-center justify-center rounded-full text-[#3d4350]"
               >

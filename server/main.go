@@ -30,9 +30,10 @@ type Server struct {
 	alerts            *AlertEngine
 	lark              *LarkConfig
 	subSync           *SubSyncClient
-	proxySync         *ProxySyncCoordinator
-	agentDownloadBase string
-	webFS             fs.FS
+	proxySync           *ProxySyncCoordinator
+	agentDownloadBase   string
+	singBoxDownloadBase string
+	webFS               fs.FS
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -753,9 +754,12 @@ func (srv *Server) routes() http.Handler {
 				}
 				if totalAdded > 0 && srv.subSync != nil && srv.subSync.Enabled() && srv.subSync.usageThrottler != nil {
 					cycleKey := trafficCycleKey(now)
-					if trafficMap, err := srv.store.LoadCycleTrafficMap(cycleKey); err == nil {
-						if srv.subSync.usageThrottler.ShouldSync(cycleKey, trafficMap, len(newlyExceeded) > 0, now) {
-							srv.subSync.TriggerAsync()
+					hasNewlyExceeded := len(newlyExceeded) > 0
+					if srv.subSync.usageThrottler.ReadyForCheck(cycleKey, hasNewlyExceeded, now) {
+						if trafficMap, err := srv.store.LoadCycleTrafficMap(cycleKey); err == nil {
+							if srv.subSync.usageThrottler.ShouldSync(cycleKey, trafficMap, hasNewlyExceeded, now) {
+								srv.subSync.TriggerAsync()
+							}
 						}
 					}
 				}
@@ -779,6 +783,12 @@ func (srv *Server) routes() http.Handler {
 		serverURL := scheme + "://" + r.Host
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 		_, _ = w.Write([]byte(renderInstallScript(serverURL, srv.agentDownloadBase)))
+	})
+
+	mux.HandleFunc("GET /install-singbox.sh", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte(renderSingBoxStatsInstallScript(srv.singBoxDownloadBase)))
 	})
 
 	// Fallback: static assets + SPA index.html
@@ -848,6 +858,7 @@ func main() {
 	dbPath := flag.String("db", envOr("DB_PATH", "/var/lib/pulse-vps/pulse-vps.db"), "SQLite database path")
 	webDir := flag.String("web-dir", envOr("WEB_DIR", ""), "Optional external frontend dist directory (uses embedded assets if empty)")
 	downloadBase := flag.String("agent-download-base", envOr("AGENT_DOWNLOAD_BASE", "https://github.com/lyd-0718/pulse-vps/releases/latest/download"), "Agent binary release download base URL")
+	singBoxDownloadBase := flag.String("singbox-download-base", envOr("SINGBOX_STATS_DOWNLOAD_BASE", defaultSingBoxStatsDownloadBase), "sing-box (with_v2ray_api) binary release download base URL")
 	flag.Parse()
 
 	store, err := OpenStore(*dbPath)
@@ -889,9 +900,10 @@ func main() {
 		alerts:            alerts,
 		lark:              larkCfg,
 		subSync:           subSync,
-		proxySync:         proxySync,
-		agentDownloadBase: *downloadBase,
-		webFS:             webFS,
+		proxySync:           proxySync,
+		agentDownloadBase:   *downloadBase,
+		singBoxDownloadBase: *singBoxDownloadBase,
+		webFS:               webFS,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

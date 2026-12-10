@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -18,7 +22,10 @@ import (
 
 // sing-box overrides StatsService_ServiceDesc.ServiceName in experimental/v2rayapi/stats.go:init()
 // to "v2ray.core.app.stats.command.StatsService" for V2Ray compatibility.
-const v2rayQueryStatsPath = "/v2ray.core.app.stats.command.StatsService/QueryStats"
+const (
+	v2rayQueryStatsPath        = "/v2ray.core.app.stats.command.StatsService/QueryStats"
+	maxV2RayStatsResponseBytes = 4 << 20
+)
 
 type v2rayStatEntry struct {
 	Name  string
@@ -198,13 +205,22 @@ func QueryV2RayStats(ctx context.Context, client *http.Client, listenAddr string
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil {
-		return nil, err
-	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("v2ray_api HTTP %d", resp.StatusCode)
 	}
+	contentType := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+	if !strings.HasPrefix(contentType, "application/grpc") {
+		return nil, fmt.Errorf("v2ray_api unexpected content-type %q", resp.Header.Get("Content-Type"))
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxV2RayStatsResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxV2RayStatsResponseBytes {
+		return nil, fmt.Errorf("v2ray_api response exceeded %d byte limit", maxV2RayStatsResponseBytes)
+	}
+
 	grpcStatus := resp.Trailer.Get("Grpc-Status")
 	if grpcStatus == "" {
 		grpcStatus = resp.Header.Get("Grpc-Status")
@@ -252,17 +268,90 @@ func isLoopbackListenAddr(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+func satAddInt64(a, b int64) int64 {
+	if a < 0 {
+		a = 0
+	}
+	if b < 0 {
+		b = 0
+	}
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
+}
+
+type persistedTrafficState struct {
+	BatchSeq uint64             `json:"batchSeq,omitempty"`
+	InFlight *UserTrafficBatch  `json:"inFlight,omitempty"`
+	Accum    []UserTrafficDelta `json:"accum,omitempty"`
+}
+
+func resolveTrafficStatePath(explicit string) string {
+	explicit = strings.TrimSpace(explicit)
+	if explicit != "" {
+		return filepath.Clean(explicit)
+	}
+	const defaultDir = "/var/lib/pulse-vps-agent"
+	if os.MkdirAll(defaultDir, 0o700) == nil {
+		if probe, err := os.CreateTemp(defaultDir, ".probe-*"); err == nil {
+			probeName := probe.Name()
+			_ = probe.Close()
+			_ = os.Remove(probeName)
+			return filepath.Join(defaultDir, "traffic-state.json")
+		}
+	}
+	return filepath.Join(os.TempDir(), "pulse-vps-agent-traffic-state.json")
+}
+
+func writeFile0600Atomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
 // TrafficCollector polls sing-box v2ray_api stats with reset=true and buffers
 // per-user byte deltas with retry-safe batch IDs for delivery to the Prism server.
 type TrafficCollector struct {
 	client *http.Client
 
-	mu       sync.Mutex
-	addr     string
-	accum    map[string]*UserTrafficDelta
-	inFlight *UserTrafficBatch
-	batchSeq uint64
-	lastErr  string
+	mu                sync.Mutex
+	addr              string
+	statePath         string
+	hasPersistedState bool
+	accum             map[string]*UserTrafficDelta
+	inFlight          *UserTrafficBatch
+	batchSeq          uint64
+	lastErr           string
 }
 
 func NewTrafficCollector() *TrafficCollector {
@@ -270,6 +359,189 @@ func NewTrafficCollector() *TrafficCollector {
 		client: newH2CClient(4 * time.Second),
 		accum:  make(map[string]*UserTrafficDelta),
 	}
+}
+
+func (tc *TrafficCollector) SetStatePath(path string) {
+	if tc == nil {
+		return
+	}
+	tc.mu.Lock()
+	tc.statePath = strings.TrimSpace(path)
+	tc.mu.Unlock()
+}
+
+func (tc *TrafficCollector) HasPending() bool {
+	if tc == nil {
+		return false
+	}
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	if tc.inFlight != nil && len(tc.inFlight.Entries) > 0 {
+		return true
+	}
+	for _, row := range tc.accum {
+		if row.StdUp > 0 || row.StdDown > 0 || row.ResUp > 0 || row.ResDown > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (tc *TrafficCollector) mergeDeltaLocked(d UserTrafficDelta) {
+	pu := strings.TrimSpace(d.ProxyUser)
+	if pu == "" {
+		return
+	}
+	su := maxInt64(0, d.StdUp)
+	sd := maxInt64(0, d.StdDown)
+	ru := maxInt64(0, d.ResUp)
+	rd := maxInt64(0, d.ResDown)
+	if su == 0 && sd == 0 && ru == 0 && rd == 0 {
+		return
+	}
+	row, exists := tc.accum[pu]
+	if !exists {
+		row = &UserTrafficDelta{ProxyUser: pu}
+		tc.accum[pu] = row
+	}
+	row.StdUp = satAddInt64(row.StdUp, su)
+	row.StdDown = satAddInt64(row.StdDown, sd)
+	row.ResUp = satAddInt64(row.ResUp, ru)
+	row.ResDown = satAddInt64(row.ResDown, rd)
+}
+
+func maxInt64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// LoadState reloads any unacked in-flight batch (preserving BatchID for idempotent retry)
+// and buffered deltas persisted during a prior graceful shutdown.
+func (tc *TrafficCollector) LoadState() error {
+	if tc == nil {
+		return nil
+	}
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	if tc.statePath == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(tc.statePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	var st persistedTrafficState
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return fmt.Errorf("parse traffic state %s failed: %w", tc.statePath, err)
+	}
+	if st.BatchSeq > tc.batchSeq {
+		tc.batchSeq = st.BatchSeq
+	}
+	if st.InFlight != nil && strings.TrimSpace(st.InFlight.BatchID) != "" && len(st.InFlight.Entries) > 0 {
+		cleanEntries := make([]UserTrafficDelta, 0, len(st.InFlight.Entries))
+		for _, e := range st.InFlight.Entries {
+			e.ProxyUser = strings.TrimSpace(e.ProxyUser)
+			e.StdUp = maxInt64(0, e.StdUp)
+			e.StdDown = maxInt64(0, e.StdDown)
+			e.ResUp = maxInt64(0, e.ResUp)
+			e.ResDown = maxInt64(0, e.ResDown)
+			if e.ProxyUser != "" && (e.StdUp > 0 || e.StdDown > 0 || e.ResUp > 0 || e.ResDown > 0) {
+				cleanEntries = append(cleanEntries, e)
+			}
+		}
+		if len(cleanEntries) > 0 {
+			if tc.inFlight == nil {
+				tc.inFlight = &UserTrafficBatch{
+					BatchID:    strings.TrimSpace(st.InFlight.BatchID),
+					CapturedAt: st.InFlight.CapturedAt,
+					Entries:    cleanEntries,
+				}
+			} else {
+				for _, e := range cleanEntries {
+					tc.mergeDeltaLocked(e)
+				}
+			}
+		}
+	}
+	for _, d := range st.Accum {
+		tc.mergeDeltaLocked(d)
+	}
+	tc.hasPersistedState = true
+	return nil
+}
+
+func (tc *TrafficCollector) persistLocked() error {
+	if tc.statePath == "" {
+		return nil
+	}
+	accumList := make([]UserTrafficDelta, 0, len(tc.accum))
+	for _, row := range tc.accum {
+		if row.StdUp > 0 || row.StdDown > 0 || row.ResUp > 0 || row.ResDown > 0 {
+			accumList = append(accumList, *row)
+		}
+	}
+	if tc.inFlight == nil && len(accumList) == 0 {
+		if err := os.Remove(tc.statePath); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		tc.hasPersistedState = false
+		return nil
+	}
+	sort.Slice(accumList, func(i, j int) bool { return accumList[i].ProxyUser < accumList[j].ProxyUser })
+	st := persistedTrafficState{
+		BatchSeq: tc.batchSeq,
+		InFlight: tc.inFlight,
+		Accum:    accumList,
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	if err := writeFile0600Atomic(tc.statePath, raw); err != nil {
+		return err
+	}
+	tc.hasPersistedState = true
+	return nil
+}
+
+// SaveState persists any unacked in-flight batch and buffered deltas to a mode-0600 file
+// (or removes the file if all traffic has been acknowledged).
+func (tc *TrafficCollector) SaveState() error {
+	if tc == nil {
+		return nil
+	}
+	tc.mu.Lock()
+	defer tc.mu.Unlock()
+	return tc.persistLocked()
+}
+
+// flushTrafficOnShutdown performs a bounded 3-second final poll & report flush on SIGTERM,
+// persisting any unacknowledged in-flight batch and buffered deltas to disk so upgrades or
+// restarts never lose collected bytes.
+func flushTrafficOnShutdown(tc *TrafficCollector, push func(context.Context) error) error {
+	if tc == nil {
+		return nil
+	}
+	flushCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	pollCtx, pollCancel := context.WithTimeout(flushCtx, time.Second)
+	_ = tc.PollNow(pollCtx)
+	pollCancel()
+	if push != nil {
+		for i := 0; i < 2 && tc.HasPending() && flushCtx.Err() == nil; i++ {
+			if err := push(flushCtx); err != nil {
+				log.Printf("shutdown traffic flush failed: %v", err)
+				break
+			}
+		}
+	}
+	return tc.SaveState()
 }
 
 func (tc *TrafficCollector) SetAddr(addr string) {
@@ -338,13 +610,13 @@ func (tc *TrafficCollector) mergeEntriesLocked(entries []v2rayStatEntry) {
 		}
 		switch {
 		case !isRes && dir == "uplink":
-			row.StdUp += st.Value
+			row.StdUp = satAddInt64(row.StdUp, st.Value)
 		case !isRes && dir == "downlink":
-			row.StdDown += st.Value
+			row.StdDown = satAddInt64(row.StdDown, st.Value)
 		case isRes && dir == "uplink":
-			row.ResUp += st.Value
+			row.ResUp = satAddInt64(row.ResUp, st.Value)
 		case isRes && dir == "downlink":
-			row.ResDown += st.Value
+			row.ResDown = satAddInt64(row.ResDown, st.Value)
 		}
 	}
 }
@@ -382,6 +654,9 @@ func (tc *TrafficCollector) NextBatch(runID string) *UserTrafficBatch {
 		CapturedAt: time.Now().UnixMilli(),
 		Entries:    entries,
 	}
+	if tc.hasPersistedState {
+		_ = tc.persistLocked()
+	}
 	return tc.inFlight
 }
 
@@ -392,6 +667,9 @@ func (tc *TrafficCollector) AckBatch(batchID string) {
 	tc.mu.Lock()
 	if tc.inFlight != nil && tc.inFlight.BatchID == batchID {
 		tc.inFlight = nil
+		if tc.hasPersistedState {
+			_ = tc.persistLocked()
+		}
 	}
 	tc.mu.Unlock()
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"log"
 	"math"
 	"strconv"
 	"strings"
@@ -10,11 +11,12 @@ import (
 )
 
 const (
-	bytesPerGiB                  = int64(1024 * 1024 * 1024)
-	defaultMemberQuotaGB         = 500.0
-	defaultStatsListen           = "127.0.0.1:10085"
-	workerUsageSyncMinDeltaBytes = bytesPerGiB
-	workerUsageSyncMinInterval   = 30 * time.Minute
+	bytesPerGiB                   = int64(1024 * 1024 * 1024)
+	defaultMemberQuotaGB          = 500.0
+	defaultStatsListen            = "127.0.0.1:10085"
+	workerUsageSyncMinDeltaBytes  = bytesPerGiB
+	workerUsageSyncMinInterval    = 30 * time.Minute
+	maxTrafficBatchUserDeltaBytes = 100 * bytesPerGiB
 )
 
 var cstLocation = time.FixedZone("CST", 8*3600)
@@ -82,10 +84,86 @@ func ResolveEffectiveQuotaGB(memberQuotaGB, defaultQuotaGB float64) float64 {
 
 // QuotaGBToBytes converts a monthly quota in GB into GiB-based bytes (0 means unlimited).
 func QuotaGBToBytes(gb float64) int64 {
-	if gb <= 0 {
+	if gb <= 0 || math.IsNaN(gb) || math.IsInf(gb, 0) {
 		return 0
 	}
-	return int64(math.Round(gb * float64(bytesPerGiB)))
+	v := math.Round(gb * float64(bytesPerGiB))
+	if v >= float64(math.MaxInt64) {
+		return math.MaxInt64
+	}
+	return int64(v)
+}
+
+// satAddInt64 adds two non-negative int64 values, saturating at math.MaxInt64 instead of overflowing.
+func satAddInt64(a, b int64) int64 {
+	if a < 0 {
+		a = 0
+	}
+	if b < 0 {
+		b = 0
+	}
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
+}
+
+func satAddAllInt64(vals ...int64) int64 {
+	var sum int64
+	for _, v := range vals {
+		sum = satAddInt64(sum, v)
+	}
+	return sum
+}
+
+// clampTrafficDelta bounds a single-node single-batch per-user delta so neither individual fields
+// nor their sum can exceed capBytes (preventing overflow wraparound or single-batch quota nuking).
+func clampTrafficDelta(su, sd, ru, rd, capBytes int64) (int64, int64, int64, int64, bool) {
+	su = maxInt64(0, su)
+	sd = maxInt64(0, sd)
+	ru = maxInt64(0, ru)
+	rd = maxInt64(0, rd)
+	if capBytes <= 0 {
+		return 0, 0, 0, 0, su > 0 || sd > 0 || ru > 0 || rd > 0
+	}
+	if satAddAllInt64(su, sd, ru, rd) <= capBytes {
+		return su, sd, ru, rd, false
+	}
+	if su > capBytes {
+		su = capBytes
+	}
+	if sd > capBytes {
+		sd = capBytes
+	}
+	if ru > capBytes {
+		ru = capBytes
+	}
+	if rd > capBytes {
+		rd = capBytes
+	}
+	sum := su + sd + ru + rd
+	if sum > capBytes {
+		scale := float64(capBytes) / float64(sum)
+		su = int64(float64(su) * scale)
+		sd = int64(float64(sd) * scale)
+		ru = int64(float64(ru) * scale)
+		rd = int64(float64(rd) * scale)
+		if excess := (su + sd + ru + rd) - capBytes; excess > 0 {
+			for _, ptr := range []*int64{&sd, &su, &rd, &ru} {
+				if excess <= 0 {
+					break
+				}
+				if *ptr >= excess {
+					*ptr -= excess
+					excess = 0
+				} else {
+					excess -= *ptr
+					*ptr = 0
+				}
+			}
+		}
+	}
+	return su, sd, ru, rd, true
 }
 
 func (s *Store) DefaultMemberQuotaGB() float64 {
@@ -110,16 +188,20 @@ type memberTrafficRaw struct {
 	ResUp     int64
 	ResDown   int64
 	UpdatedAt int64
+	Unlimited bool
 }
 
 func (r memberTrafficRaw) TotalBytes() int64 {
-	return r.StdUp + r.StdDown + r.ResUp + r.ResDown
+	return satAddAllInt64(r.StdUp, r.StdDown, r.ResUp, r.ResDown)
 }
 
 func (s *Store) LoadCycleTrafficMap(cycleKey string) (map[string]memberTrafficRaw, error) {
+	defaultQuotaGB := s.DefaultMemberQuotaGB()
 	rows, err := s.db.Query(
-		`SELECT member_id, std_up, std_down, res_up, res_down, updated_at
-		 FROM member_traffic_monthly WHERE cycle_key = ?`,
+		`SELECT t.member_id, t.std_up, t.std_down, t.res_up, t.res_down, t.updated_at, COALESCE(m.quota_gb, -1)
+		 FROM member_traffic_monthly t
+		 INNER JOIN members m ON m.id = t.member_id
+		 WHERE t.cycle_key = ?`,
 		cycleKey,
 	)
 	if err != nil {
@@ -131,9 +213,11 @@ func (s *Store) LoadCycleTrafficMap(cycleKey string) (map[string]memberTrafficRa
 	for rows.Next() {
 		var memberID string
 		var rec memberTrafficRaw
-		if err := rows.Scan(&memberID, &rec.StdUp, &rec.StdDown, &rec.ResUp, &rec.ResDown, &rec.UpdatedAt); err != nil {
+		var memberQuotaGB float64
+		if err := rows.Scan(&memberID, &rec.StdUp, &rec.StdDown, &rec.ResUp, &rec.ResDown, &rec.UpdatedAt, &memberQuotaGB); err != nil {
 			return nil, err
 		}
+		rec.Unlimited = ResolveEffectiveQuotaGB(memberQuotaGB, defaultQuotaGB) <= 0
 		out[memberID] = rec
 	}
 	return out, nil
@@ -220,7 +304,7 @@ func (s *Store) LoadMemberTrafficHistory(memberID string, dailyLimit int) ([]Mem
 		if err := mRows.Scan(&r.CycleKey, &r.StdUp, &r.StdDown, &r.ResUp, &r.ResDown, &r.UpdatedAt); err != nil {
 			return nil, nil, err
 		}
-		r.UsedBytes = r.StdUp + r.StdDown + r.ResUp + r.ResDown
+		r.UsedBytes = satAddAllInt64(r.StdUp, r.StdDown, r.ResUp, r.ResDown)
 		monthly = append(monthly, r)
 	}
 
@@ -239,7 +323,7 @@ func (s *Store) LoadMemberTrafficHistory(memberID string, dailyLimit int) ([]Mem
 		if err := dRows.Scan(&r.DayKey, &r.StdBytes, &r.ResBytes); err != nil {
 			return nil, nil, err
 		}
-		r.UsedBytes = r.StdBytes + r.ResBytes
+		r.UsedBytes = satAddInt64(r.StdBytes, r.ResBytes)
 		daily = append(daily, r)
 	}
 	return monthly, daily, nil
@@ -248,14 +332,35 @@ func (s *Store) LoadMemberTrafficHistory(memberID string, dailyLimit int) ([]Mem
 func (s *Store) ResetMemberCurrentMonthTraffic(memberID string, now time.Time) (string, error) {
 	cycleKey := trafficCycleKey(now)
 	nowMs := now.UnixMilli()
-	_, err := s.db.Exec(
+	tx, err := s.db.Begin()
+	if err != nil {
+		return cycleKey, err
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	if _, err := tx.Exec(
 		`INSERT INTO member_traffic_monthly (member_id, cycle_key, std_up, std_down, res_up, res_down, updated_at)
 		 VALUES (?, ?, 0, 0, 0, 0, ?)
 		 ON CONFLICT(member_id, cycle_key) DO UPDATE SET
 			std_up = 0, std_down = 0, res_up = 0, res_down = 0, updated_at = excluded.updated_at`,
 		memberID, cycleKey, nowMs,
-	)
-	return cycleKey, err
+	); err != nil {
+		return cycleKey, err
+	}
+	if _, err := tx.Exec(
+		`DELETE FROM member_traffic_daily WHERE member_id = ? AND day_key LIKE ?`,
+		memberID, cycleKey+"-%",
+	); err != nil {
+		return cycleKey, err
+	}
+	if err := tx.Commit(); err != nil {
+		return cycleKey, err
+	}
+	tx = nil
+	return cycleKey, nil
 }
 
 // IngestUserTrafficBatch atomically deduplicates a node's per-user traffic batch and
@@ -323,8 +428,9 @@ func (s *Store) IngestUserTrafficBatch(nodeID string, batch *UserTrafficBatch, n
 	}
 
 	type memberRef struct {
-		id      string
-		quotaGb float64
+		id        string
+		proxyUser string
+		quotaGb   float64
 	}
 	byProxyUser := make(map[string]memberRef)
 	mRows, err := tx.Query(`SELECT id, COALESCE(proxy_user,''), COALESCE(quota_gb, -1) FROM members WHERE proxy_user != ''`)
@@ -338,7 +444,7 @@ func (s *Store) IngestUserTrafficBatch(nodeID string, batch *UserTrafficBatch, n
 			mRows.Close()
 			return nil, 0, err
 		}
-		byProxyUser[pu] = memberRef{id: id, quotaGb: q}
+		byProxyUser[pu] = memberRef{id: id, proxyUser: pu, quotaGb: q}
 	}
 	mRows.Close()
 
@@ -360,7 +466,7 @@ func (s *Store) IngestUserTrafficBatch(nodeID string, batch *UserTrafficBatch, n
 		sd := maxInt64(0, entry.StdDown)
 		ru := maxInt64(0, entry.ResUp)
 		rd := maxInt64(0, entry.ResDown)
-		if su+sd+ru+rd <= 0 {
+		if su == 0 && sd == 0 && ru == 0 && rd == 0 {
 			continue
 		}
 		agg := perMember[ref.id]
@@ -368,58 +474,72 @@ func (s *Store) IngestUserTrafficBatch(nodeID string, batch *UserTrafficBatch, n
 			agg = &aggDelta{ref: ref}
 			perMember[ref.id] = agg
 		}
-		agg.stdUp += su
-		agg.stdDown += sd
-		agg.resUp += ru
-		agg.resDown += rd
+		agg.stdUp = satAddInt64(agg.stdUp, su)
+		agg.stdDown = satAddInt64(agg.stdDown, sd)
+		agg.resUp = satAddInt64(agg.resUp, ru)
+		agg.resDown = satAddInt64(agg.resDown, rd)
 	}
 
 	var newlyExceeded []string
 	var totalAdded int64
 
 	for memberID, agg := range perMember {
-		var prevUsed int64
+		rawTotal := satAddAllInt64(agg.stdUp, agg.stdDown, agg.resUp, agg.resDown)
+		var clamped bool
+		agg.stdUp, agg.stdDown, agg.resUp, agg.resDown, clamped = clampTrafficDelta(
+			agg.stdUp, agg.stdDown, agg.resUp, agg.resDown, maxTrafficBatchUserDeltaBytes,
+		)
+		if clamped {
+			log.Printf("traffic batch clamped (node=%s batch=%s member=%s proxyUser=%s rawTotal=%d cap=%d)",
+				nodeID, strings.TrimSpace(batch.BatchID), memberID, agg.ref.proxyUser, rawTotal, maxTrafficBatchUserDeltaBytes)
+		}
+		if agg.stdUp == 0 && agg.stdDown == 0 && agg.resUp == 0 && agg.resDown == 0 {
+			continue
+		}
+
+		var prevRow memberTrafficRaw
 		err := tx.QueryRow(
-			`SELECT std_up + std_down + res_up + res_down FROM member_traffic_monthly WHERE member_id = ? AND cycle_key = ?`,
+			`SELECT std_up, std_down, res_up, res_down FROM member_traffic_monthly WHERE member_id = ? AND cycle_key = ?`,
 			memberID, cycleKey,
-		).Scan(&prevUsed)
+		).Scan(&prevRow.StdUp, &prevRow.StdDown, &prevRow.ResUp, &prevRow.ResDown)
 		if err != nil && err != sql.ErrNoRows {
 			return nil, 0, err
 		}
+		prevUsed := prevRow.TotalBytes()
 
 		if _, err := tx.Exec(
 			`INSERT INTO member_traffic_monthly (member_id, cycle_key, std_up, std_down, res_up, res_down, updated_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT(member_id, cycle_key) DO UPDATE SET
-				std_up = std_up + excluded.std_up,
-				std_down = std_down + excluded.std_down,
-				res_up = res_up + excluded.res_up,
-				res_down = res_down + excluded.res_down,
+				std_up = CASE WHEN MAX(0, std_up) > 9223372036854775807 - excluded.std_up THEN 9223372036854775807 ELSE MAX(0, std_up) + excluded.std_up END,
+				std_down = CASE WHEN MAX(0, std_down) > 9223372036854775807 - excluded.std_down THEN 9223372036854775807 ELSE MAX(0, std_down) + excluded.std_down END,
+				res_up = CASE WHEN MAX(0, res_up) > 9223372036854775807 - excluded.res_up THEN 9223372036854775807 ELSE MAX(0, res_up) + excluded.res_up END,
+				res_down = CASE WHEN MAX(0, res_down) > 9223372036854775807 - excluded.res_down THEN 9223372036854775807 ELSE MAX(0, res_down) + excluded.res_down END,
 				updated_at = excluded.updated_at`,
 			memberID, cycleKey, agg.stdUp, agg.stdDown, agg.resUp, agg.resDown, nowMs,
 		); err != nil {
 			return nil, 0, err
 		}
 
-		stdDelta := agg.stdUp + agg.stdDown
-		resDelta := agg.resUp + agg.resDown
+		stdDelta := satAddInt64(agg.stdUp, agg.stdDown)
+		resDelta := satAddInt64(agg.resUp, agg.resDown)
 		if _, err := tx.Exec(
 			`INSERT INTO member_traffic_daily (member_id, day_key, std_bytes, res_bytes)
 			 VALUES (?, ?, ?, ?)
 			 ON CONFLICT(member_id, day_key) DO UPDATE SET
-				std_bytes = std_bytes + excluded.std_bytes,
-				res_bytes = res_bytes + excluded.res_bytes`,
+				std_bytes = CASE WHEN MAX(0, std_bytes) > 9223372036854775807 - excluded.std_bytes THEN 9223372036854775807 ELSE MAX(0, std_bytes) + excluded.std_bytes END,
+				res_bytes = CASE WHEN MAX(0, res_bytes) > 9223372036854775807 - excluded.res_bytes THEN 9223372036854775807 ELSE MAX(0, res_bytes) + excluded.res_bytes END`,
 			memberID, dayKey, stdDelta, resDelta,
 		); err != nil {
 			return nil, 0, err
 		}
 
-		added := stdDelta + resDelta
-		totalAdded += added
+		added := satAddInt64(stdDelta, resDelta)
+		totalAdded = satAddInt64(totalAdded, added)
 
 		if cycleKey == curCycleKey {
 			effBytes := QuotaGBToBytes(ResolveEffectiveQuotaGB(agg.ref.quotaGb, defaultQuotaGB))
-			if effBytes > 0 && prevUsed < effBytes && prevUsed+added >= effBytes {
+			if effBytes > 0 && prevUsed < effBytes && satAddInt64(prevUsed, added) >= effBytes {
 				newlyExceeded = append(newlyExceeded, memberID)
 			}
 		}
@@ -445,12 +565,13 @@ func maxInt64(a, b int64) int64 {
 // UsageSyncThrottler prevents high-frequency per-user traffic ticks from exhausting
 // Cloudflare Free KV's 1,000 writes/day budget while keeping Subscription-Userinfo reasonably fresh.
 type UsageSyncThrottler struct {
-	mu              sync.Mutex
-	lastSyncAt      time.Time
-	lastSyncedCycle string
-	lastSyncedUsed  map[string]int64
-	minDeltaBytes   int64
-	minInterval     time.Duration
+	mu                sync.Mutex
+	lastSyncAt        time.Time
+	lastSyncedCycle   string
+	lastSyncedUsed    map[string]int64
+	pendingExceededAt time.Time
+	minDeltaBytes     int64
+	minInterval       time.Duration
 }
 
 func NewUsageSyncThrottler() *UsageSyncThrottler {
@@ -469,10 +590,51 @@ func (u *UsageSyncThrottler) RecordSynced(cycleKey string, usedByMember map[stri
 	defer u.mu.Unlock()
 	u.lastSyncAt = now
 	u.lastSyncedCycle = cycleKey
+	if !u.pendingExceededAt.IsZero() && !u.pendingExceededAt.After(now) {
+		u.pendingExceededAt = time.Time{}
+	}
 	u.lastSyncedUsed = make(map[string]int64, len(usedByMember))
 	for k, v := range usedByMember {
 		u.lastSyncedUsed[k] = v
 	}
+}
+
+// HasPendingExceeded reports whether a deferred newly-exceeded event is now eligible to sync
+// after its 1-minute cooldown (used by the background sync loop even if traffic stops).
+func (u *UsageSyncThrottler) HasPendingExceeded(now time.Time) bool {
+	if u == nil {
+		return false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !u.pendingExceededAt.IsZero() && (u.lastSyncAt.IsZero() || now.Sub(u.lastSyncAt) >= time.Minute)
+}
+
+// ReadyForCheck performs a lightweight in-memory pre-check before hitting SQLite LoadCycleTrafficMap.
+// If newlyExceeded fires inside the 1-minute cooldown, it retains pendingExceededAt so the edge
+// crossing is never lost and will sync once the cooldown elapses.
+func (u *UsageSyncThrottler) ReadyForCheck(cycleKey string, newlyExceeded bool, now time.Time) bool {
+	if u == nil {
+		return false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if newlyExceeded {
+		if u.pendingExceededAt.IsZero() || now.After(u.pendingExceededAt) {
+			u.pendingExceededAt = now
+		}
+	}
+	if u.lastSyncedCycle != "" && u.lastSyncedCycle != cycleKey {
+		return true
+	}
+	if !u.pendingExceededAt.IsZero() && (u.lastSyncAt.IsZero() || now.Sub(u.lastSyncAt) >= time.Minute) {
+		return true
+	}
+	if !u.lastSyncAt.IsZero() && now.Sub(u.lastSyncAt) < u.minInterval {
+		return false
+	}
+	return true
 }
 
 // ShouldSync decides whether a traffic increment warrants a background Worker KV sync.
@@ -484,18 +646,28 @@ func (u *UsageSyncThrottler) ShouldSync(cycleKey string, trafficMap map[string]m
 	u.mu.Lock()
 	defer u.mu.Unlock()
 
+	if newlyExceeded {
+		if u.pendingExceededAt.IsZero() || now.After(u.pendingExceededAt) {
+			u.pendingExceededAt = now
+		}
+	}
 	if u.lastSyncedCycle != "" && u.lastSyncedCycle != cycleKey {
 		u.lastSyncAt = now
+		u.pendingExceededAt = time.Time{}
 		return true
 	}
-	if newlyExceeded && (u.lastSyncAt.IsZero() || now.Sub(u.lastSyncAt) >= time.Minute) {
+	if !u.pendingExceededAt.IsZero() && (u.lastSyncAt.IsZero() || now.Sub(u.lastSyncAt) >= time.Minute) {
 		u.lastSyncAt = now
+		u.pendingExceededAt = time.Time{}
 		return true
 	}
 	if !u.lastSyncAt.IsZero() && now.Sub(u.lastSyncAt) < u.minInterval {
 		return false
 	}
 	for memberID, raw := range trafficMap {
+		if raw.Unlimited {
+			continue
+		}
 		cur := raw.TotalBytes()
 		prev := u.lastSyncedUsed[memberID]
 		diff := cur - prev
