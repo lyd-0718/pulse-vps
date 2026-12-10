@@ -13,6 +13,7 @@
 - 流量预测：按最近几天的日均用量估算周期末会用到多少，配额会提前用完时给出预计日期
 - 证书到期：探测 HTTPS 外部站点时顺带读取证书到期时间，临期、过期或域名不匹配时标出
 - 资产账单：价格、周期、货币换算、自动续费标记、月度与年度成本汇总
+- 成员自建流量与配额：基于 `sing-box` `v2ray_api` 按托管个人 AnyTLS 账号统计月/日流量（默认 500 GB/月、每月 1 日重置、支持软提醒与超额自动断自建节点），含员工 `/me` 进度条与客户端用量同步；详见 [docs/TRAFFIC_QUOTA.md](docs/TRAFFIC_QUOTA.md)
 - 全站私密，管理员密码以 PBKDF2-SHA256 加盐存库，可在网页端直接修改
 
 ## 目录结构
@@ -23,7 +24,8 @@
 | `shared/` | 前后端共用的 API 类型定义 |
 | `server/` | Go 控制面：HTTP API、WebSocket、SQLite (WAL)、告警引擎、外部拨测、一键安装脚本；构建时把 `dist/client` 内嵌进二进制 |
 | `agent/` | Go 采集端：CPU / 内存 / 硬盘 / 网速 / 月流量 / Docker / TCPing |
-| `scripts/` | 构建与部署脚本 |
+| `scripts/` | 构建与部署脚本（含 `install-singbox-stats.sh` 一键安装脚本） |
+| `docs/` | 专题文档，如 [按成员流量统计与配额管理](docs/TRAFFIC_QUOTA.md) |
 
 ## 本地开发
 
@@ -120,3 +122,11 @@ curl -fsSL https://vps.example.com/install.sh | sudo bash -s -- --server https:/
 ```
 
 安装脚本会从 `AGENT_DOWNLOAD_BASE` 拉取对应架构的静态二进制，注册为 `pulse-vps-agent` systemd 服务，默认每 2 秒上报指标、每 20 秒跑一轮拨测。采集端新版本通过 GitHub Releases 发布。
+
+若该节点承载 AnyTLS 代理并需要按成员统计流量，需使用含 `with_v2ray_api` 标签编译的 `sing-box`，可直接通过控制面提供的一键脚本安全安装或升级（含 SHA256 校验、配置预检、原子替换与失败回滚）：
+
+```bash
+curl -fsSL https://vps.example.com/install-singbox.sh | sudo bash
+```
+
+完整架构、参数说明、GitHub Actions 编译发布流程与管理操作见 [docs/TRAFFIC_QUOTA.md](docs/TRAFFIC_QUOTA.md)。
